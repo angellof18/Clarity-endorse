@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Endorse
+GenericName=Notes
+Comment=Create and edit notes
+Exec=endorse
+Icon=endorse
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=Memo;Writing;

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96">
+  <defs>
+    <linearGradient id="binding" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#eac8aa"/><stop offset=".5" stop-color="#f6e8cf"/><stop offset="1" stop-color="#d5ab8c"/>
+    </linearGradient>
+    <pattern id="linen" width="7" height="7" patternUnits="userSpaceOnUse">
+      <path d="M0 1h7M0 4h7M1 0v7M5 0v7" stroke="#854535" opacity=".12" stroke-width=".6"/>
+    </pattern>
+  </defs>
+  <path d="M0 0h960v96H0z" fill="url(#binding)"/>
+  <path d="M0 0h960v96H0z" fill="url(#linen)"/>
+  <path d="M0 7h960M0 88h960" stroke="#844537" opacity=".5"/>
+  <path d="M0 10h960M0 85h960" stroke="#fff8e7" opacity=".77"/>
+  <path d="M0 93h960" stroke="#914737" stroke-width="6"/>
+  <g fill="none" stroke="#944a35" opacity=".53">
+    <path d="M325 46h-62c-16 0-22 13-16 18s16-3 11-8m67-10h-47c-17 0-21-15-11-19 7-3 10 3 7 7"/>
+    <path d="M635 46h62c16 0 22 13 16 18s-16-3-11-8m-67-10h47c17 0 21-15 11-19-7-3-10 3-7 7"/>
+    <path d="m324 41 5 5-5 5-5-5zm312 0 5 5-5 5-5-5z"/>
+  </g>
+</svg>

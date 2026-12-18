@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96">
+  <defs><linearGradient id="surface" x2="0" y2="1"><stop stop-color="#393028"/><stop offset="1" stop-color="#1f1a18"/></linearGradient></defs>
+  <path d="M0 0h960v96H0z" fill="url(#surface)"/>
+  <defs><pattern id="dial" width="24" height="22" patternUnits="userSpaceOnUse"><path d="M1 2v18m6-18v8m6-8v12m6-12v8" stroke="#e6ab59" opacity=".55"/></pattern></defs>
+<path d="M0 61h960v22H0z" fill="url(#dial)"/>
+<path d="M0 59h960M0 85h960" stroke="#c78949" opacity=".55"/>
+<path d="m730 57 4 8h-8z" fill="#ffd18e"/><path d="M730 64v20" stroke="#ffb55b" stroke-width="2"/>
+</svg>

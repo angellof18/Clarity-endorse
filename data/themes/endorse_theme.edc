@@ -1,0 +1,400 @@
+images {
+   image: "endorse_post_it_body.svg" COMP;
+   image: "endorse_post_it_header.svg" COMP;
+   image: "endorse_post_it_footer.svg" COMP;
+   image: "endorse_post_it_motion.svg" COMP;
+   image: "endorse_midnight_body.svg" COMP;
+   image: "endorse_voltage_body.svg" COMP;
+   image: "endorse_blue_hour_body.svg" COMP;
+   image: "endorse_parchment_body.svg" COMP;
+   image: "endorse_window_shadow.png" COMP;
+   image: "endorse_button_paper.svg" COMP;
+   image: "endorse_menu.svg" COMP;
+   image: "endorse_shuffle.svg" COMP;
+   image: "endorse_favourite.svg" COMP;
+   image: "endorse_favourite_empty.svg" COMP;
+   image: "endorse_blue_hour_motion.svg" COMP;
+   image: "endorse_midnight_motion.svg" COMP;
+   image: "endorse_parchment_motion.svg" COMP;
+   image: "endorse_voltage_motion.svg" COMP;
+}
+
+#define ENDORSE_WINDOW(NAME, BODY, DECORATED, MOTIF, START, LOW, END, HIGH, RISE, FALL, EASING) \
+   group { name: NAME; \
+      parts { \
+         part { name: "endorse.shadow"; type: IMAGE; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; \
+               image.normal: "endorse_window_shadow.png"; \
+               image.border: 96 96 96 96; image.border_scale: 1; image.border_scale_by: 0.5; \
+            } \
+            description { state: "maximized" 0.0; inherit: "default" 0.0; visible: 0; } \
+         } \
+         part { name: "endorse.body"; type: RECT; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; color: 0 0 0 0; \
+               rel1.offset: 8 5; rel2.offset: -9 -13; offset_scale: 1; \
+            } \
+            description { state: "maximized" 0.0; inherit: "default" 0.0; \
+               rel1.offset: 0 0; rel2.offset: -1 -1; color: 255 255 255 255; color_class: "endorse.window.surface"; \
+            } \
+         } \
+         part { name: "endorse.paper"; type: IMAGE; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; \
+               image.normal: BODY; image.border: 24 24 56 24; \
+               rel.to: "endorse.body"; \
+            } \
+         } \
+         part { name: "endorse.adhesive"; type: IMAGE; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; \
+               image.normal: "endorse_post_it_header.svg"; visible: DECORATED; \
+               rel1.to: "endorse.paper"; rel1.offset: 0 0; \
+               rel2.to_x: "endorse.paper"; rel2.to_y: "endorse.header"; rel2.offset: -1 8; \
+               offset_scale: 1; \
+            } \
+         } \
+         part { name: "endorse.footer_art"; type: IMAGE; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; image.normal: "endorse_post_it_footer.svg"; visible: DECORATED; \
+               rel.to: "endorse.paper"; rel1.relative: 0.0 1.0; \
+               rel1.offset: 0 (-30 - 8 * (1 - DECORATED)); \
+               rel2.offset: -1 (-1 - 8 * (1 - DECORATED)); \
+               offset_scale: 1; \
+            } \
+         } \
+         part { name: "endorse.motion"; type: IMAGE; mouse_events: 0; scale: 1; \
+            description { state: "default" 0.0; image.normal: MOTIF; \
+               rel.to: "endorse.footer_art"; color: 255 255 255 112; \
+               rel1.relative: .5 .5; rel2.relative: .5 .5; \
+               rel1.offset: -70 -11; rel2.offset: 69 10; offset_scale: 1; \
+            } \
+            description { state: "start" 0.0; inherit: "default" 0.0; \
+               rel1.relative: START .5; rel2.relative: START .5; \
+               rel1.offset: -59 (-9 + LOW); rel2.offset: 58 (8 + LOW); \
+               color: 255 255 255 38; \
+            } \
+            description { state: "lit" 0.0; inherit: "default" 0.0; \
+               rel1.relative: END .5; rel2.relative: END .5; \
+               rel1.offset: -83 (-14 + HIGH); rel2.offset: 82 (13 + HIGH); \
+               color: 255 255 255 244; \
+            } \
+         } \
+         part { name: "endorse.header.events"; type: SWALLOW; \
+            description { state: "default" 0.0; rel.to: "endorse.adhesive"; } \
+         } \
+         part { name: "endorse.header"; type: SWALLOW; scale: 1; \
+            description { state: "default" 0.0; \
+               align: 0.5 0.0; fixed: 0 1; \
+               rel.to: "endorse.paper"; rel1.offset: 11 8; \
+               rel2.relative: 1.0 0.0; rel2.offset: -12 7; offset_scale: 1; \
+            } \
+         } \
+         part { name: "endorse.content"; type: SWALLOW; scale: 1; \
+            description { state: "default" 0.0; \
+               rel1.to_x: "endorse.paper"; rel1.to_y: "endorse.adhesive"; rel1.relative: 0.0 1.0; \
+               rel2.to: "endorse.paper"; rel1.offset: 11 10; rel2.offset: -12 -12; \
+               offset_scale: 1; \
+            } \
+         } \
+      } \
+      programs { \
+         program { signal: "endorse,note,opened"; source: "endorse"; \
+            action: ACTION_STOP; target: "endorse.motion.light"; target: "endorse.motion.settle"; \
+            after: "endorse.motion.start"; \
+         } \
+         program { name: "endorse.motion.start"; \
+            action: STATE_SET "start" 0.0; target: "endorse.motion"; after: "endorse.motion.light"; \
+         } \
+         program { name: "endorse.motion.light"; \
+            action: STATE_SET "lit" 0.0; transition: EASING RISE; \
+            target: "endorse.motion"; after: "endorse.motion.settle"; \
+         } \
+         program { name: "endorse.motion.settle"; \
+            action: STATE_SET "default" 0.0; transition: SINUSOIDAL FALL; target: "endorse.motion"; \
+         } \
+         program { signal: "endorse,maximized"; source: "endorse"; \
+            action: STATE_SET "maximized" 0.0; target: "endorse.body"; target: "endorse.shadow"; \
+         } \
+         program { signal: "endorse,restored"; source: "endorse"; \
+            action: STATE_SET "default" 0.0; target: "endorse.body"; target: "endorse.shadow"; \
+         } \
+      } \
+   }
+
+/* Icon coordinates use a 16-unit square, scaled with the button. */
+#define ENDORSE_STROKE(ID, X, Y, WIDTH, HEIGHT, ANGLE, INK) \
+   part { name: ID; type: RECT; mouse_events: 0; \
+      description { state: "default" 0.0; color_class: INK; \
+         rel1.relative: (X / 16.0) (Y / 16.0); \
+         rel2.relative: ((X + WIDTH) / 16.0) ((Y + HEIGHT) / 16.0); \
+         map { on: 1; smooth: 1; rotation.center: ID; rotation.z: ANGLE; } \
+      } \
+   }
+#define ENDORSE_INK "/fg/normal/button"
+#define ENDORSE_LINE(ID, X, Y, W, H) ENDORSE_STROKE(ID, X, Y, W, H, 0, ENDORSE_INK)
+
+color_tree {
+   ":fg" {
+      ENDORSE_INK;
+   }
+}
+
+color_classes {
+   color_class { name: ":fg"; color: 160 160 160 255; }
+}
+
+collections {
+   group { name: "endorse/default";
+      parts {
+         /* Elementary's window content swallow does not paint a background. */
+         part { name: "endorse.background"; type: SWALLOW; mouse_events: 0;
+            description { state: "default" 0.0; }
+         }
+         part { name: "endorse.header.events"; type: SWALLOW; mouse_events: 0;
+            description { state: "default" 0.0; visible: 0; }
+         }
+         part { name: "endorse.header"; type: SWALLOW;
+            description { state: "default" 0.0;
+               align: 0.5 0.0; fixed: 0 1;
+               rel1.offset: 8 8;
+               rel2.relative: 1.0 0.0; rel2.offset: -9 7;
+               offset_scale: 1;
+            }
+         }
+         part { name: "endorse.content"; type: SWALLOW;
+            description { state: "default" 0.0;
+               rel1.to_y: "endorse.header"; rel1.relative: 0.0 1.0;
+               rel1.offset: 8 8; rel2.offset: -9 -9;
+               offset_scale: 1;
+            }
+         }
+      }
+   }
+
+   ENDORSE_WINDOW("endorse/post-it", "endorse_post_it_body.svg",
+                  1,
+                  "endorse_post_it_motion.svg", .50, 4, .50, -4, .22, .31, DECELERATE)
+   ENDORSE_WINDOW("endorse/parchment", "endorse_parchment_body.svg",
+                  0,
+                  "endorse_parchment_motion.svg", .50, 0, .50, -2, .34, .45, SINUSOIDAL)
+   ENDORSE_WINDOW("endorse/blue-hour", "endorse_blue_hour_body.svg",
+                  0,
+                  "endorse_blue_hour_motion.svg", .40, 3, .60, -4, .33, .49, SINUSOIDAL)
+   ENDORSE_WINDOW("endorse/voltage", "endorse_voltage_body.svg",
+                  0,
+                  "endorse_voltage_motion.svg", .34, 4, .66, -3, .14, .21, ACCELERATE)
+   ENDORSE_WINDOW("endorse/midnight", "endorse_midnight_body.svg",
+                  0,
+                  "endorse_midnight_motion.svg", .50, 2, .50, -2, .25, .40, SINUSOIDAL)
+
+   group { name: "elm/button/base/endorse/action";
+      parts {
+         part { name: "edge"; type: IMAGE; mouse_events: 0; scale: 1;
+            description { state: "default" 0.0;
+               color_class: "endorse.action.edge";
+               rel1.offset: 2 3; rel2.offset: -2 -2;
+               image.normal: "endorse_button_paper.svg";
+               image.border: 10 10 8 10; image.border_scale: 1;
+               offset_scale: 1;
+            }
+         }
+         part { name: "face"; type: IMAGE; mouse_events: 0; scale: 1;
+            description { state: "default" 0.0;
+               color_class: "endorse.action.fill";
+               rel1.offset: 1 1; rel2.offset: -2 -4;
+               image.normal: "endorse_button_paper.svg";
+               image.border: 10 10 8 10; image.border_scale: 1;
+               offset_scale: 1;
+            }
+            description { state: "hover" 0.0; inherit: "default" 0.0;
+               color_class: "endorse.action.hover";
+            }
+            description { state: "pressed" 0.0; inherit: "hover" 0.0;
+               rel1.offset: 2 2; rel2.offset: -2 -3;
+            }
+         }
+         part { name: "elm.text"; type: TEXT; mouse_events: 0; scale: 1;
+            description { state: "default" 0.0;
+               color_class: "endorse.action.text";
+               rel1.offset: 13 6; rel2.offset: -14 -8;
+               text { font: "Sans:style=Bold"; size: 10; min: 1 1; }
+               min: 0 16;
+            }
+            description { state: "hover" 0.0; inherit: "default" 0.0;
+               color_class: "endorse.action.hover.text";
+            }
+            description { state: "pressed" 0.0; inherit: "hover" 0.0;
+               rel1.offset: 13 7; rel2.offset: -14 -7;
+            }
+         }
+         part { name: "event"; type: RECT; ignore_flags: ON_HOLD;
+            description { state: "default" 0.0; color: 0 0 0 0; }
+            description { state: "disabled" 0.0; visible: 0; }
+         }
+      }
+      programs {
+         program { signal: "mouse,in"; source: "event";
+            action: STATE_SET "hover" 0.0; target: "face"; target: "elm.text";
+         }
+         program { signal: "mouse,out"; source: "event";
+            action: STATE_SET "default" 0.0; target: "face"; target: "elm.text";
+         }
+         program { signal: "mouse,down,1"; source: "event";
+            action: SIGNAL_EMIT "elm,action,press" "elm";
+         }
+         program { signal: "mouse,up,1"; source: "event";
+            action: SIGNAL_EMIT "elm,action,unpress" "elm";
+         }
+         program { signal: "mouse,down,1"; source: "event";
+            action: STATE_SET "pressed" 0.0; target: "face"; target: "elm.text";
+         }
+         program { signal: "mouse,up,1"; source: "event";
+            action: STATE_SET "default" 0.0; target: "face"; target: "elm.text";
+         }
+         program { signal: "mouse,clicked,1"; source: "event";
+            action: SIGNAL_EMIT "elm,action,click" "elm";
+         }
+         program { signal: "elm,state,disabled"; source: "elm";
+            action: STATE_SET "disabled" 0.0; target: "event";
+         }
+         program { signal: "elm,state,enabled"; source: "elm";
+            action: STATE_SET "default" 0.0; target: "event";
+         }
+      }
+   }
+
+   group { name: "endorse/icon/menu";
+      parts {
+         part { name: "bars"; type: IMAGE; mouse_events: 0;
+            description { state: "default" 0.0;
+               image.normal: "endorse_menu.svg";
+               color_class: ENDORSE_INK;
+            }
+         }
+      }
+   }
+   group { name: "endorse/icon/shuffle";
+      parts {
+         part { name: "arrows"; type: IMAGE; mouse_events: 0;
+            description { state: "default" 0.0;
+               image.normal: "endorse_shuffle.svg";
+               color_class: ENDORSE_INK;
+            }
+         }
+      }
+   }
+   group { name: "endorse/icon/favourite";
+      parts {
+         part { name: "star"; type: IMAGE; mouse_events: 0;
+            description { state: "default" 0.0;
+               image.normal: "endorse_favourite.svg";
+               color_class: ENDORSE_INK;
+            }
+         }
+      }
+   }
+   group { name: "endorse/icon/favourite-empty";
+      inherit: "endorse/icon/favourite";
+      parts {
+         part { name: "star";
+            description { state: "default" 0.0;
+               image.normal: "endorse_favourite_empty.svg";
+            }
+         }
+      }
+   }
+   group { name: "endorse/icon/add";
+      parts {
+         ENDORSE_LINE("horizontal", 2, 7, 12, 2)
+         ENDORSE_LINE("vertical", 7, 2, 2, 12)
+      }
+   }
+   group { name: "endorse/icon/minimize";
+      parts { ENDORSE_LINE("line", 3, 10, 10, 1.5) }
+   }
+   group { name: "endorse/icon/maximize";
+      parts {
+         ENDORSE_LINE("top", 3, 3, 10, 1.5)
+         ENDORSE_LINE("left", 3, 4.5, 1.5, 7)
+         ENDORSE_LINE("right", 11.5, 4.5, 1.5, 7)
+         ENDORSE_LINE("bottom", 3, 11.5, 10, 1.5)
+      }
+   }
+   group { name: "endorse/icon/restore";
+      parts {
+         ENDORSE_LINE("back-top", 6, 2, 8, 1.5)
+         ENDORSE_LINE("back-right", 12.5, 3.5, 1.5, 7)
+         ENDORSE_LINE("front-top", 2, 5.5, 9, 1.5)
+         ENDORSE_LINE("front-left", 2, 7, 1.5, 5.5)
+         ENDORSE_LINE("front-right", 9.5, 7, 1.5, 5.5)
+         ENDORSE_LINE("front-bottom", 2, 12.5, 9, 1.5)
+      }
+   }
+   group { name: "endorse/icon/close";
+      parts {
+         ENDORSE_STROKE("down", 2, 7.25, 12, 1.5, 45, ENDORSE_INK)
+         ENDORSE_STROKE("up", 2, 7.25, 12, 1.5, -45, ENDORSE_INK)
+      }
+   }
+   group { name: "elm/button/base/endorse/icon-action";
+      inherit: "elm/button/base/endorse/action";
+      parts {
+         part { name: "face";
+            description { state: "hover" 0.0; color_class: "endorse.action.fill"; }
+            description { state: "pressed" 0.0; color_class: "endorse.action.fill"; }
+         }
+         part { name: "elm.swallow.content"; type: SWALLOW; mouse_events: 0;
+            insert_before: "event";
+            description { state: "default" 0.0;
+               rel1.relative: 0.5 0.5; rel2.relative: 0.5 0.5;
+               fixed: 1 1;
+            }
+         }
+      }
+   }
+
+#define ENDORSE_SECONDARY_BUTTON(NAME, PARENT) \
+   group { name: NAME; inherit: PARENT; \
+      parts { \
+         part { name: "face"; \
+            description { state: "default" 0.0; color_class: "endorse.action.hover"; } \
+            description { state: "hover" 0.0; color_class: "endorse.button.lift"; } \
+            description { state: "pressed" 0.0; color_class: "endorse.action.hover"; } \
+         } \
+         part { name: "elm.text"; \
+            description { state: "default" 0.0; color_class: "endorse.action.hover.text"; } \
+         } \
+      } \
+   }
+   ENDORSE_SECONDARY_BUTTON("elm/button/base/endorse/paper", "elm/button/base/endorse/action")
+   ENDORSE_SECONDARY_BUTTON("elm/button/base/endorse/icon", "elm/button/base/endorse/icon-action")
+#undef ENDORSE_SECONDARY_BUTTON
+
+   group { name: "elm/button/base/endorse/chrome";
+      inherit: "elm/button/base/endorse/icon-action";
+      parts {
+         part { name: "edge";
+            description { state: "default" 0.0; visible: 0; }
+         }
+         part { name: "face";
+            description { state: "default" 0.0; visible: 0; }
+            description { state: "hover" 0.0; visible: 0; }
+            description { state: "pressed" 0.0; visible: 0; }
+         }
+         part { name: "highlight"; type: RECT; mouse_events: 0; scale: 1;
+            insert_before: "elm.swallow.content";
+            description { state: "default" 0.0; visible: 0;
+               rel1.offset: 2 2; rel2.offset: -3 -3; offset_scale: 1;
+               color_class: "endorse.chrome.hover";
+            }
+            description { state: "hover" 0.0; inherit: "default" 0.0; visible: 1; }
+         }
+      }
+      programs {
+         program { signal: "mouse,in"; source: "event";
+            action: STATE_SET "hover" 0.0; target: "highlight";
+         }
+         program { signal: "mouse,out"; source: "event";
+            action: STATE_SET "default" 0.0; target: "highlight";
+         }
+      }
+   }
+
+}

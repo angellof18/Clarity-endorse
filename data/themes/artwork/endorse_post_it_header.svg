@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96">
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff4a8"/><stop offset=".37" stop-color="#ffe38a"/><stop offset="1" stop-color="#f3c456"/>
+    </linearGradient>
+    <pattern id="fibers" width="23" height="11" patternUnits="userSpaceOnUse">
+      <path d="M1 2h8m5 5h5M6 10h6" stroke="#835218" stroke-opacity=".09" stroke-width=".7"/>
+      <path d="M12 1h7M2 6h9" stroke="#fffdf0" stroke-opacity=".55" stroke-width=".7"/>
+    </pattern>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h960v96H0z"/>
+  <path fill="url(#fibers)" d="M0 0h960v96H0z"/>
+  <path d="M0 4h960" stroke="#fffdf0" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M0 87h960" stroke="#bd7f23" stroke-opacity=".32"/>
+  <path d="M0 90h960" stroke="#fff4ab" stroke-width="2"/>
+  <path d="M0 95h960" stroke="#9a651e" stroke-opacity=".56"/>
+  <path d="m274 0-27 96h-70L204 0zm479 0 27 96h-24L729 0z" fill="#fffbe0" opacity=".21"/>
+</svg>

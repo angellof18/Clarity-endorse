@@ -1,0 +1,282 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the endorse package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: endorse\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-21 20:52+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: data/endorse.desktop.in:3
+msgid "Endorse"
+msgstr ""
+
+#: data/endorse.desktop.in:4 src/lib/endorse_ui.c:793
+#: src/lib/endorse_theme.c:313
+msgid "Notes"
+msgstr ""
+
+#: data/endorse.desktop.in:5 src/lib/endorse_about.c:84
+msgid "Create and edit notes"
+msgstr ""
+
+#: data/endorse.desktop.in:10
+msgid "Memo;Writing;"
+msgstr ""
+
+#: src/bin/endorse_main.c:30
+msgid "Usage: endorse [--help | --version]"
+msgstr ""
+
+#: src/bin/endorse_main.c:39
+msgid "Unable to open Endorse data. Check whether Endorse is already running."
+msgstr ""
+
+#: src/lib/endorse_about.c:50 src/lib/endorse_ui.c:588
+msgid "About Endorse"
+msgstr ""
+
+#: src/lib/endorse_about.c:89 src/lib/endorse_shuffle.c:156
+msgid "Close"
+msgstr ""
+
+#: src/lib/endorse_ui.c:19
+msgid "Favourites"
+msgstr ""
+
+#: src/lib/endorse_ui.c:19
+msgid "Today"
+msgstr ""
+
+#: src/lib/endorse_ui.c:19 src/lib/endorse_ui.c:95
+msgid "Yesterday"
+msgstr ""
+
+#: src/lib/endorse_ui.c:19
+msgid "Previous 7 Days"
+msgstr ""
+
+#: src/lib/endorse_ui.c:20
+msgid "Previous 30 Days"
+msgstr ""
+
+#: src/lib/endorse_ui.c:20
+msgid "Older"
+msgstr ""
+
+#: src/lib/endorse_ui.c:91
+#, c-format
+msgid "%X"
+msgstr ""
+
+#: src/lib/endorse_ui.c:91
+#, c-format
+msgid "%x"
+msgstr ""
+
+#: src/lib/endorse_ui.c:101
+#, c-format
+msgid "%lu day ago"
+msgid_plural "%lu days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/lib/endorse_ui.c:106
+#, c-format
+msgid "%lu month ago"
+msgid_plural "%lu months ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/lib/endorse_ui.c:111
+#, c-format
+msgid "%lu year ago"
+msgid_plural "%lu years ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/lib/endorse_ui.c:123 src/lib/endorse_shuffle.c:189
+msgid "Untitled"
+msgstr ""
+
+#: src/lib/endorse_ui.c:142 src/lib/endorse_ui.c:851
+msgid "Could not save changes."
+msgstr ""
+
+#: src/lib/endorse_ui.c:177
+msgid "Title"
+msgstr ""
+
+#: src/lib/endorse_ui.c:179
+msgid "Write a note…"
+msgstr ""
+
+#: src/lib/endorse_ui.c:179
+msgid "Create a note to begin."
+msgstr ""
+
+#: src/lib/endorse_ui.c:267
+msgid "Could not delete the note."
+msgstr ""
+
+#: src/lib/endorse_ui.c:293
+msgid "Delete note?"
+msgstr ""
+
+#: src/lib/endorse_ui.c:294
+msgid "The note will be permanently deleted."
+msgstr ""
+
+#: src/lib/endorse_ui.c:298
+msgid "Cancel"
+msgstr ""
+
+#: src/lib/endorse_ui.c:304 src/lib/endorse_ui.c:389
+msgid "Delete"
+msgstr ""
+
+#: src/lib/endorse_ui.c:328
+msgid "Could not update Favourites."
+msgstr ""
+
+#: src/lib/endorse_ui.c:368
+msgid "Remove from Favourites"
+msgstr ""
+
+#: src/lib/endorse_ui.c:368
+msgid "Add to Favourites"
+msgstr ""
+
+#: src/lib/endorse_ui.c:392 src/lib/endorse_ui.c:393
+msgid "Delete note"
+msgstr ""
+
+#: src/lib/endorse_ui.c:509
+msgid "Could not create the note."
+msgstr ""
+
+#: src/lib/endorse_ui.c:541 src/lib/endorse_shuffle.c:195
+msgid "Create a note before shuffling."
+msgstr ""
+
+#: src/lib/endorse_ui.c:543
+msgid "Could not open the random note."
+msgstr ""
+
+#: src/lib/endorse_ui.c:564
+msgid "Could not load the theme."
+msgstr ""
+
+#: src/lib/endorse_ui.c:566 src/lib/endorse_ui.c:853
+msgid "Could not save preferences."
+msgstr ""
+
+#: src/lib/endorse_ui.c:582 src/lib/endorse_ui.c:770
+msgid "New note"
+msgstr ""
+
+#: src/lib/endorse_ui.c:583
+msgid "Themes"
+msgstr ""
+
+#: src/lib/endorse_ui.c:589
+msgid "Quit"
+msgstr ""
+
+#: src/lib/endorse_ui.c:628
+msgid "Restore window"
+msgstr ""
+
+#: src/lib/endorse_ui.c:628 src/lib/endorse_ui.c:779
+msgid "Maximize window"
+msgstr ""
+
+#: src/lib/endorse_ui.c:744
+msgid ""
+"Could not load the Endorse theme. Set ENDORSE_THEME_FILE or install Endorse."
+msgstr ""
+
+#: src/lib/endorse_ui.c:769
+msgid "Menu"
+msgstr ""
+
+#: src/lib/endorse_ui.c:771 src/lib/endorse_shuffle.c:113
+#: src/lib/endorse_shuffle.c:132 src/lib/endorse_shuffle.c:213
+msgid "Random note"
+msgstr ""
+
+#: src/lib/endorse_ui.c:778
+msgid "Minimize window"
+msgstr ""
+
+#: src/lib/endorse_ui.c:781
+msgid "Close window"
+msgstr ""
+
+#: src/lib/endorse_theme.c:28
+msgid "Default"
+msgstr ""
+
+#: src/lib/endorse_theme.c:29
+msgid "Post-it"
+msgstr ""
+
+#: src/lib/endorse_theme.c:33
+msgid "Parchment"
+msgstr ""
+
+#: src/lib/endorse_theme.c:37
+msgid "Blue Hour"
+msgstr ""
+
+#: src/lib/endorse_theme.c:41
+msgid "Eclair Classic"
+msgstr ""
+
+#: src/lib/endorse_theme.c:45
+msgid "Gant"
+msgstr ""
+
+#: src/lib/endorse_theme.c:49
+msgid "Nocturne"
+msgstr ""
+
+#: src/lib/endorse_theme.c:53
+msgid "Folio"
+msgstr ""
+
+#: src/lib/endorse_theme.c:57
+msgid "Frequency"
+msgstr ""
+
+#: src/lib/endorse_theme.c:61
+msgid "Voltage"
+msgstr ""
+
+#: src/lib/endorse_theme.c:65
+msgid "Undertow"
+msgstr ""
+
+#: src/lib/endorse_theme.c:70
+msgid "Midnight"
+msgstr ""
+
+#: src/lib/endorse_config.c:253
+#, c-format
+msgid "Could not read note file %s.\n"
+msgstr ""
+
+#: src/lib/endorse_shuffle.c:155
+msgid "Shuffle again"
+msgstr ""

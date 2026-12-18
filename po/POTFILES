@@ -1,0 +1,7 @@
+data/endorse.desktop.in
+src/bin/endorse_main.c
+src/lib/endorse_about.c
+src/lib/endorse_ui.c
+src/lib/endorse_theme.c
+src/lib/endorse_config.c
+src/lib/endorse_shuffle.c
