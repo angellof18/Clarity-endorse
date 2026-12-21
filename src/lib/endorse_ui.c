@@ -564,7 +564,7 @@ static void
 _endorse_settings_show(void *data, Evas_Object *object EINA_UNUSED, void *event EINA_UNUSED)
 {
    static const Endorse_Theme themes[] = {
-      ENDORSE_THEME_DEFAULT, ENDORSE_THEME_BLUE_HOUR, ENDORSE_THEME_MIDNIGHT,
+      ENDORSE_THEME_DEFAULT, ENDORSE_THEME_CLARITY, ENDORSE_THEME_BLUE_HOUR, ENDORSE_THEME_MIDNIGHT,
       ENDORSE_THEME_PARCHMENT, ENDORSE_THEME_VOLTAGE, ENDORSE_THEME_POST_IT
    };
    Endorse *app = data;
@@ -678,7 +678,7 @@ _endorse_maximized_changed(void *data, Evas_Object *object, void *event EINA_UNU
    elm_object_access_info_set(app->maximize, label);
 
    endorse_theme_window_state_set(app->win, app->frame,
-                                  app->config->theme != ENDORSE_THEME_DEFAULT);
+                                  !endorse_theme_native(app->config->theme));
 }
 
 static void
@@ -793,7 +793,7 @@ endorse_ui_add(Endorse *app)
    evas_object_size_hint_min_set(app->frame, ELM_SCALE_SIZE(520), ELM_SCALE_SIZE(340));
    elm_win_resize_object_add(app->win, app->frame);
    endorse_theme_window_bind(app->win, app->frame,
-                             app->config->theme != ENDORSE_THEME_DEFAULT);
+                             !endorse_theme_native(app->config->theme));
    evas_object_show(app->frame);
 
    root = elm_box_add(app->frame);
@@ -820,7 +820,7 @@ endorse_ui_add(Endorse *app)
    evas_object_event_callback_add(drag_area, EVAS_CALLBACK_MOUSE_DOWN, _endorse_drag, app);
    if (elm_layout_content_set(app->frame, "endorse.header.events", drag_area))
       {
-         evas_object_pass_events_set(drag_area, app->config->theme == ENDORSE_THEME_DEFAULT);
+         evas_object_pass_events_set(drag_area, endorse_theme_native(app->config->theme));
          evas_object_show(drag_area);
          spacer = evas_object_rectangle_add(evas_object_evas_get(bar));
          evas_object_color_set(spacer, 0, 0, 0, 0);
@@ -838,7 +838,7 @@ endorse_ui_add(Endorse *app)
                                          _endorse_maximize, app);
    _endorse_title_button(app->window_buttons, "close", _("Close window"), _endorse_close, app);
    evas_object_size_hint_align_set(app->window_buttons, EVAS_HINT_FILL, EVAS_HINT_FILL);
-   if (app->config->theme != ENDORSE_THEME_DEFAULT)
+   if (!endorse_theme_native(app->config->theme))
       {
          elm_box_pack_end(bar, app->window_buttons);
          evas_object_show(app->window_buttons);
@@ -850,9 +850,15 @@ endorse_ui_add(Endorse *app)
 
    panes = elm_panes_add(root);
    _endorse_pack(root, panes, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
-   sidebar = elm_box_add(panes);
+   app->card_list = endorse_theme_card_add(panes);
+   sidebar = elm_box_add(app->card_list ? app->card_list : panes);
    elm_box_padding_set(sidebar, 0, ELM_SCALE_SIZE(8));
-   elm_object_part_content_set(panes, "left", sidebar);
+   if (app->card_list)
+      {
+         elm_object_part_content_set(app->card_list, "endorse.card.content", sidebar);
+         elm_object_part_content_set(panes, "left", app->card_list);
+      }
+   else elm_object_part_content_set(panes, "left", sidebar);
    evas_object_show(sidebar);
 
    app->sidebar_label = elm_label_add(sidebar);
@@ -867,9 +873,15 @@ endorse_ui_add(Endorse *app)
    _endorse_pack(sidebar, app->list, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
    evas_object_smart_callback_add(app->list, "selected", _endorse_row_selected, app);
 
-   app->editor = elm_box_add(panes);
+   app->card_editor = endorse_theme_card_add(panes);
+   app->editor = elm_box_add(app->card_editor ? app->card_editor : panes);
    elm_box_padding_set(app->editor, 0, ELM_SCALE_SIZE(8));
-   elm_object_part_content_set(panes, "right", app->editor);
+   if (app->card_editor)
+      {
+         elm_object_part_content_set(app->card_editor, "endorse.card.content", app->editor);
+         elm_object_part_content_set(panes, "right", app->card_editor);
+      }
+   else elm_object_part_content_set(panes, "right", app->editor);
    evas_object_show(app->editor);
    title_row = elm_box_add(app->editor);
    elm_box_horizontal_set(title_row, EINA_TRUE);
@@ -890,6 +902,7 @@ endorse_ui_add(Endorse *app)
 
    app->description = _endorse_entry(app, app->editor, EINA_FALSE);
    endorse_theme_editor_set(app);
+   endorse_theme_cards_sync(app);
 
    footer = elm_box_add(root);
    elm_box_horizontal_set(footer, EINA_TRUE);

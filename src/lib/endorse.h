@@ -29,6 +29,7 @@ typedef enum
    ENDORSE_THEME_UNDERTOW,
    ENDORSE_THEME_DEFAULT,
    ENDORSE_THEME_MIDNIGHT,
+   ENDORSE_THEME_CLARITY,
    ENDORSE_THEME_COUNT
 } Endorse_Theme;
 
@@ -47,6 +48,7 @@ typedef struct
    Evas_Object *shuffle, *shuffle_frame, *shuffle_title, *shuffle_description;
    unsigned long long last_shuffled;
    Evas_Object *sidebar_label, *grip, *maximize;
+   Evas_Object *card_list, *card_editor;
    Evas_Object *header_bar, *window_buttons;
    Evas_Object *favourite_button, *favourite_icon;
    Elm_Genlist_Item_Class *row_class, *group_class;
@@ -76,6 +78,9 @@ void endorse_theme_window_bind(Evas_Object *window, Evas_Object *frame, Eina_Boo
 void endorse_theme_window_state_set(Evas_Object *window, Evas_Object *frame, Eina_Bool custom_controls);
 Eina_Bool endorse_theme_icon_set(Evas_Object *icon, const char *name);
 Eina_Bool endorse_theme_layout_set(Evas_Object *layout, Endorse_Theme theme);
+Eina_Bool endorse_theme_native(int theme);
+Evas_Object *endorse_theme_card_add(Evas_Object *parent);
+void endorse_theme_cards_sync(Endorse *app);
 void endorse_theme_entry_set(Endorse *app, Evas_Object *entry, Eina_Bool bold);
 void endorse_theme_editor_set(Endorse *app);
 void endorse_theme_label_set(Endorse *app, Evas_Object *label, const char *text, int size);
