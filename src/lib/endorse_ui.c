@@ -298,6 +298,31 @@ _endorse_task_text_changed(void *data, Evas_Object *entry, void *event EINA_UNUS
    endorse_ui_note_touched(ref->app);
 }
 
+/* TASKS-SYNC: a task and its subtasks stay consistent (checking or unchecking a task
+ * does the same to its subtasks; completing every subtask completes the task). */
+static void
+_endorse_task_propagate(const Endorse_Task_Ref *ref)
+{
+   Eina_List *iterator;
+   Endorse_Task *sub;
+   Eina_Bool all;
+
+   if (!ref->parent)
+      {
+         EINA_LIST_FOREACH(ref->task->subtasks, iterator, sub) sub->done = ref->task->done;
+         return;
+      }
+   if (!ref->task->done)
+      {
+         ref->parent->done = EINA_FALSE;
+         return;
+      }
+   all = EINA_TRUE;
+   EINA_LIST_FOREACH(ref->parent->subtasks, iterator, sub)
+      if (!sub->done) all = EINA_FALSE;
+   if (all) ref->parent->done = EINA_TRUE;
+}
+
 static void
 _endorse_task_done_changed(void *data, Evas_Object *check, void *event EINA_UNUSED)
 {
@@ -307,8 +332,7 @@ _endorse_task_done_changed(void *data, Evas_Object *check, void *event EINA_UNUS
 
    if (!ref->task) return;
    ref->task->done = elm_check_state_get(check);
-   if (!ref->parent && ref->task->done)
-      EINA_LIST_FOREACH(ref->task->subtasks, iterator, sub) sub->done = EINA_TRUE;
+   _endorse_task_propagate(ref);
    endorse_ui_note_touched(ref->app);
    _endorse_tasks_rebuild_later(ref->app);
 }
@@ -323,8 +347,8 @@ _endorse_task_check_clicked(void *data, Evas_Object *check EINA_UNUSED,
 
    if (!ref->task) return;
    ref->task->done = !ref->task->done;
-   if (!ref->parent && ref->task->done)
-      EINA_LIST_FOREACH(ref->task->subtasks, iterator, sub) sub->done = EINA_TRUE;
+   /* TASKS-FIX: subtask reopening is handled in the propagate helper. */
+   _endorse_task_propagate(ref);
    endorse_ui_note_touched(ref->app);
    _endorse_tasks_rebuild_later(ref->app);
 }
@@ -378,6 +402,25 @@ _endorse_task_add_activated(void *data, Evas_Object *entry, void *event EINA_UNU
    _endorse_tasks_rebuild_later(app);
 }
 
+/* TASKS-SCROLL: the mouse wheel over a task field scrolls the whole list, not the field. */
+static void
+_endorse_task_wheel(void *data, Evas *evas EINA_UNUSED, Evas_Object *entry EINA_UNUSED, void *event)
+{
+   Endorse *app = data;
+   Evas_Event_Mouse_Wheel *ev = event;
+   Evas_Object *scroller;
+   Evas_Coord x, y, w, h;
+
+   if (!app->tasks_view) return;
+   scroller = evas_object_data_get(app->tasks_view, "endorse.tasks.scroller");
+   if (!scroller) return;
+   ev->event_flags |= EVAS_EVENT_FLAG_ON_HOLD;
+   elm_scroller_region_get(scroller, &x, &y, &w, &h);
+   y += ev->z * ELM_SCALE_SIZE(40);
+   if (y < 0) y = 0;
+   elm_scroller_region_show(scroller, x, y, w, h);
+}
+
 static Evas_Object *
 _endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bool done)
 {
@@ -393,9 +436,11 @@ _endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bo
    free(markup);
    evas_object_size_hint_weight_set(entry, EVAS_HINT_EXPAND, 0);
    evas_object_size_hint_align_set(entry, EVAS_HINT_FILL, 0.5);
-   endorse_theme_entry_extra_set(app, entry, done ? "strikethrough=on " : NULL);
+   endorse_theme_entry_extra_set(app, entry, done ? "strikethrough=on strikethrough_color=#8c8c8c " : NULL);
    if (done) evas_object_color_set(entry, 150, 150, 150, 150);
    evas_object_data_set(entry, "endorse.task.entry", entry);
+   evas_object_event_callback_priority_add(entry, EVAS_CALLBACK_MOUSE_WHEEL, EVAS_CALLBACK_PRIORITY_BEFORE,
+                                           _endorse_task_wheel, app);
    evas_object_show(entry);
    return entry;
 }
@@ -502,8 +547,11 @@ _endorse_tasks_rebuild(Endorse *app)
 {
    Evas_Object *list, *card, *entry, *label, *separator, *focus_entry = NULL;
    Endorse_Task *task, *sub, *focus_task;
-   Endorse_Note *note;
+   Endorse_Note *note, *last;
    Eina_List *iterator, *sub_iterator;
+   Evas_Object *scroller;
+   Evas_Coord rx = 0, ry = 0, rw = 0, rh = 0;
+   int pass;
 
    if (!app->tasks_view) return;
    list = evas_object_data_get(app->tasks_view, "endorse.tasks.list");
@@ -511,12 +559,22 @@ _endorse_tasks_rebuild(Endorse *app)
    evas_object_data_del(app->tasks_view, "endorse.tasks.focus");
    note = app->selected;
 
+   /* Keep the scroll position when the same list is rebuilt (check, config events...). */
+   scroller = evas_object_data_get(app->tasks_view, "endorse.tasks.scroller");
+   last = evas_object_data_get(app->tasks_view, "endorse.tasks.note");
+   evas_object_data_set(app->tasks_view, "endorse.tasks.note", note);
+   if (scroller && last == note) elm_scroller_region_get(scroller, &rx, &ry, &rw, &rh);
+   else scroller = NULL;
+
    elm_box_clear(list);
    if (!note || note->kind != ENDORSE_NOTE_TASKS) return;
    _endorse_tasks_progress_update(app);
 
+   /* Pending tasks first, completed ones at the end. */
+   for (pass = 0; pass < 2; pass++)
    EINA_LIST_FOREACH(note->tasks, iterator, task)
       {
+         if ((task->done ? 1 : 0) != pass) continue;
          card = elm_box_add(list);
          elm_box_padding_set(card, 0, ELM_SCALE_SIZE(2));
          evas_object_size_hint_weight_set(card, EVAS_HINT_EXPAND, 0);
@@ -552,6 +610,11 @@ _endorse_tasks_rebuild(Endorse *app)
          evas_object_size_hint_align_set(separator, EVAS_HINT_FILL, 0.5);
          elm_box_pack_end(list, separator);
          evas_object_show(separator);
+      }
+   if (scroller)
+      {
+         evas_smart_objects_calculate(evas_object_evas_get(list));
+         elm_scroller_region_show(scroller, rx, ry, rw, rh);
       }
    if (focus_entry) elm_object_focus_set(focus_entry, EINA_TRUE);
 }
@@ -590,6 +653,7 @@ _endorse_tasks_view_add(Endorse *app)
    evas_object_show(scroller);
 
    evas_object_data_set(view, "endorse.tasks.list", list);
+   evas_object_data_set(view, "endorse.tasks.scroller", scroller);
    evas_object_data_set(view, "endorse.tasks.progress", progress);
    evas_object_data_set(view, "endorse.tasks.add", entry);
    evas_object_hide(view);
