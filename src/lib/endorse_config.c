@@ -83,6 +83,8 @@ endorse_config_init(void)
    EET_DATA_DESCRIPTOR_ADD_BASIC(_endorse_note_descriptor, Endorse_Note, "description", description, EET_T_STRING);
    EET_DATA_DESCRIPTOR_ADD_BASIC(_endorse_note_descriptor, Endorse_Note, "modified", modified, EET_T_LONG_LONG);
    EET_DATA_DESCRIPTOR_ADD_BASIC(_endorse_note_descriptor, Endorse_Note, "favourite", favourite, EET_T_INT);
+   EET_DATA_DESCRIPTOR_ADD_BASIC(_endorse_note_descriptor, Endorse_Note, "kind", kind, EET_T_INT);
+   EET_DATA_DESCRIPTOR_ADD_BASIC(_endorse_note_descriptor, Endorse_Note, "tasks", tasks_text, EET_T_STRING);
 
    EET_EINA_STREAM_DATA_DESCRIPTOR_CLASS_SET(&descriptor, Endorse_Config);
    _endorse_config_descriptor = eet_data_descriptor_stream_new(&descriptor);
@@ -142,6 +144,99 @@ _endorse_eet_write(const char *path, Eet_Data_Descriptor *descriptor, const char
    return saved;
 }
 
+/* TASKS-LIST: tasks are stored as text in the note file ("tasks" field):
+ * one line per task, first char = depth (0 task, 1 subtask), second = state (x done, - open). */
+Endorse_Task *
+endorse_task_new(const char *text)
+{
+   Endorse_Task *task;
+
+   task = calloc(1, sizeof(*task));
+   if (!task) return NULL;
+   task->text = strdup(text ? text : "");
+   if (!task->text)
+      {
+         free(task);
+         return NULL;
+      }
+   return task;
+}
+
+void
+endorse_task_free(Endorse_Task *task)
+{
+   Endorse_Task *sub;
+
+   if (!task) return;
+   EINA_LIST_FREE(task->subtasks, sub) endorse_task_free(sub);
+   free(task->text);
+   free(task);
+}
+
+static void
+_endorse_tasks_encode_one(Eina_Strbuf *buffer, const Endorse_Task *task, char depth)
+{
+   const char *text;
+
+   eina_strbuf_append_char(buffer, depth);
+   eina_strbuf_append_char(buffer, task->done ? 'x' : '-');
+   for (text = task->text ? task->text : ""; *text; ++text)
+      eina_strbuf_append_char(buffer, (*text == '\n' || *text == '\r') ? ' ' : *text);
+   eina_strbuf_append_char(buffer, '\n');
+}
+
+static void
+_endorse_tasks_encode(Endorse_Note *note)
+{
+   Eina_Strbuf *buffer;
+   const Eina_List *iterator, *sub_iterator;
+   const Endorse_Task *task, *sub;
+
+   free(note->tasks_text);
+   note->tasks_text = NULL;
+   if (note->kind != ENDORSE_NOTE_TASKS) return;
+
+   buffer = eina_strbuf_new();
+   if (!buffer) return;
+   EINA_LIST_FOREACH(note->tasks, iterator, task)
+      {
+         _endorse_tasks_encode_one(buffer, task, '0');
+         EINA_LIST_FOREACH(task->subtasks, sub_iterator, sub)
+            _endorse_tasks_encode_one(buffer, sub, '1');
+      }
+   note->tasks_text = eina_strbuf_string_steal(buffer);
+   eina_strbuf_free(buffer);
+}
+
+static void
+_endorse_tasks_decode(Endorse_Note *note)
+{
+   char *copy, *line, *next;
+   Endorse_Task *task, *last;
+
+   if (note->kind != ENDORSE_NOTE_TASKS || !note->tasks_text) return;
+   copy = strdup(note->tasks_text);
+   if (!copy) return;
+
+   last = NULL;
+   for (line = copy; line && *line; line = next)
+      {
+         next = strchr(line, '\n');
+         if (next) *next++ = '\0';
+         if (strlen(line) < 2) continue;
+         task = endorse_task_new(line + 2);
+         if (!task) continue;
+         task->done = line[1] == 'x';
+         if (line[0] == '1' && last) last->subtasks = eina_list_append(last->subtasks, task);
+         else
+            {
+               note->tasks = eina_list_append(note->tasks, task);
+               last = task;
+            }
+      }
+   free(copy);
+}
+
 static const char *
 _endorse_note_path(unsigned long long id)
 {
@@ -157,6 +252,7 @@ endorse_note_save(Endorse_Note *note)
          note->id = ++_endorse_last_id;
       }
 
+   _endorse_tasks_encode(note);
    if (!_endorse_eet_write(_endorse_note_path(note->id),
                            _endorse_note_descriptor, "note", note))
       return EINA_FALSE;
@@ -257,6 +353,7 @@ endorse_config_load(void)
                continue;
             }
          note->id = id;
+         _endorse_tasks_decode(note);
          config->notes = eina_list_prepend(config->notes, note);
       }
 
@@ -269,8 +366,12 @@ endorse_config_load(void)
 void
 endorse_note_free(Endorse_Note *note)
 {
+   Endorse_Task *task;
+
    if (!note) return;
 
+   EINA_LIST_FREE(note->tasks, task) endorse_task_free(task);
+   free(note->tasks_text);
    free(note->title);
    free(note->description);
    free(note);

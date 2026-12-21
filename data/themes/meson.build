@@ -20,6 +20,9 @@ endorse_theme_artwork = files(
   'artwork/endorse_voltage_motion.svg',
   'artwork/endorse_panel.svg',
   'artwork/endorse_panel_line.svg',
+  'artwork/endorse_check_off.svg',
+  'artwork/endorse_check_on.svg',
+  'artwork/endorse_check_tick.svg',
 )
 endorse_theme = custom_target('endorse-theme', input: 'endorse_theme.edc',
   output: 'endorse.edj',

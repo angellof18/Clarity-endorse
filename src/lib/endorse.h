@@ -5,6 +5,19 @@
 #include <time.h>
 #include "endorse_intl.h"
 
+typedef enum
+{
+   ENDORSE_NOTE_TEXT,
+   ENDORSE_NOTE_TASKS
+} Endorse_Note_Kind;
+
+typedef struct _Endorse_Task
+{
+   char *text;
+   Eina_Bool done;
+   Eina_List *subtasks; /* Endorse_Task, one level only */
+} Endorse_Task;
+
 typedef struct
 {
    char *title;
@@ -13,6 +26,9 @@ typedef struct
    unsigned long long id;
    Eina_Bool dirty;
    int favourite;
+   int kind;          /* TASKS-LIST: Endorse_Note_Kind */
+   char *tasks_text;  /* stored form of the tasks */
+   Eina_List *tasks;  /* Endorse_Task */
 } Endorse_Note;
 
 typedef enum
@@ -49,6 +65,11 @@ typedef struct
    unsigned long long last_shuffled;
    Evas_Object *sidebar_label, *grip, *maximize;
    Evas_Object *card_list, *card_editor;
+   Evas_Object *tasks_view;
+   Ecore_Idler *tasks_job;
+   Eina_Bool tasks_mode;
+   Evas_Object *footer, *root;
+   Eina_Bool footer_shown, status_shown;
    Evas_Object *header_bar, *window_buttons;
    Evas_Object *favourite_button, *favourite_icon;
    Elm_Genlist_Item_Class *row_class, *group_class;
@@ -84,6 +105,13 @@ void endorse_theme_cards_sync(Endorse *app);
 void endorse_theme_entry_set(Endorse *app, Evas_Object *entry, Eina_Bool bold);
 void endorse_theme_editor_set(Endorse *app);
 void endorse_theme_label_set(Endorse *app, Evas_Object *label, const char *text, int size);
+void endorse_theme_entry_extra_set(Endorse *app, Evas_Object *entry, const char *extra);
+void endorse_tasks_refresh(Endorse *app);
+void endorse_ui_footer_update(Endorse *app);
+Evas_Object *endorse_theme_check_add(Evas_Object *parent);
+void endorse_ui_note_touched(Endorse *app);
+Endorse_Task *endorse_task_new(const char *text);
+void endorse_task_free(Endorse_Task *task);
 void endorse_about_show(Endorse *app);
 Eina_Bool endorse_shuffle_show(Endorse *app);
 void endorse_shuffle_theme_apply(Endorse *app);

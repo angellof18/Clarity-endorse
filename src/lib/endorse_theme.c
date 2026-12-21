@@ -63,6 +63,8 @@ static const struct
    { "endorse.action.hover", ENDORSE_BUTTON },
    { "endorse.button.lift", ENDORSE_SIDEBAR },
    { "endorse.action.hover.text", ENDORSE_INK },
+   { "endorse.check", ENDORSE_ACCENT },
+   { "endorse.check.tick", ENDORSE_ACCENT_INK },
    { "/bg/pressed/button", ENDORSE_ACCENT },
    { "/bg/disabled/button", ENDORSE_SIDEBAR },
    { "/fg/normal/button", ENDORSE_INK },
@@ -150,7 +152,7 @@ static const char *const _endorse_clarity_probe_names[CLARITY_COUNT] = {
 static const char *const _endorse_clarity_overrides[] = {
    "endorse.card", "endorse.card.line", "/bg/normal/list", "/bg-alt/normal/list",
    "/bg/normal/list/item", "/bg-alt/normal/list/item", "/bg/normal/list/group",
-   "/bg/normal/entry"
+   "/bg/normal/entry", "/fg/normal/list/group", "endorse.check", "endorse.check.tick"
 };
 
 static void
@@ -256,6 +258,13 @@ _endorse_clarity_apply(Evas_Object *window)
    _endorse_color_class("/bg/normal/entry", 0, 0, 0, 0);
    _endorse_rgb_mix(group, rgb[CLARITY_ENTRY], rgb[CLARITY_FG], 8);
    _endorse_color_class("/bg/normal/list/group", group[0], group[1], group[2], 255);
+   /* Group headers and the task checks use the :selected colour. */
+   _endorse_color_class("/fg/normal/list/group", rgb[CLARITY_SELECTED][0], rgb[CLARITY_SELECTED][1],
+                        rgb[CLARITY_SELECTED][2], 255);
+   _endorse_color_class("endorse.check", rgb[CLARITY_SELECTED][0], rgb[CLARITY_SELECTED][1],
+                        rgb[CLARITY_SELECTED][2], 255);
+   if (luminance > 150) _endorse_color_class("endorse.check.tick", 16, 16, 16, 255);
+   else _endorse_color_class("endorse.check.tick", 255, 255, 255, 255);
 }
 
 static const char *
@@ -273,6 +282,26 @@ endorse_theme_icon_set(Evas_Object *icon, const char *name)
 {
    return elm_layout_file_set(icon, _endorse_theme_file_get(),
                               eina_slstr_printf("endorse/icon/%s", name));
+}
+
+/* TASKS-POLISH: round check (ring / filled circle with tick) drawn from colour classes. */
+Evas_Object *
+endorse_theme_check_add(Evas_Object *parent)
+{
+   Evas_Object *check;
+
+   check = elm_layout_add(parent);
+   if (!check) return NULL;
+   if (!elm_layout_file_set(check, _endorse_theme_file_get(), "endorse/check"))
+      {
+         evas_object_del(check);
+         return NULL;
+      }
+   evas_object_size_hint_min_set(check, ELM_SCALE_SIZE(22), ELM_SCALE_SIZE(22));
+   evas_object_size_hint_weight_set(check, 0, 0);
+   evas_object_size_hint_align_set(check, 0.5, 0.5);
+   evas_object_show(check);
+   return check;
 }
 
 Evas_Object *
@@ -388,11 +417,34 @@ endorse_theme_entry_set(Endorse *app, Evas_Object *entry, Eina_Bool bold)
                         info->colors[ENDORSE_INK]));
 }
 
+/* TASKS-LIST: like endorse_theme_entry_set, with extra text style properties
+ * (e.g. "strikethrough=on ") merged into the single user style the entry can hold. */
+void
+endorse_theme_entry_extra_set(Endorse *app, Evas_Object *entry, const char *extra)
+{
+   const Endorse_Theme_Info *info;
+
+   info = &_endorse_themes[_endorse_theme_valid(app->config->theme)];
+
+   if (elm_entry_text_style_user_peek(entry)) elm_entry_text_style_user_pop(entry);
+   if (endorse_theme_native(app->config->theme))
+      {
+         if (extra && *extra)
+            elm_entry_text_style_user_push(entry, eina_slstr_printf("DEFAULT='%s'", extra));
+         else _endorse_theme_entry_colors_refresh(entry);
+         return;
+      }
+   elm_entry_text_style_user_push(entry,
+      eina_slstr_printf("DEFAULT='%scolor=#%06x'", extra ? extra : "",
+                        info->colors[ENDORSE_INK]));
+}
+
 void
 endorse_theme_editor_set(Endorse *app)
 {
    endorse_theme_entry_set(app, app->title, EINA_TRUE);
    endorse_theme_entry_set(app, app->description, EINA_FALSE);
+   endorse_tasks_refresh(app);
 }
 
 Eina_Bool
@@ -598,6 +650,7 @@ endorse_theme_set(Endorse *app, Endorse_Theme theme)
    if (app->grip) endorse_theme_label_set(app, app->grip, "◢", 11);
 
    endorse_theme_cards_sync(app);
+   endorse_ui_footer_update(app);
    if (app->shuffle) endorse_shuffle_theme_apply(app);
    if (app->about)
       {

@@ -123,10 +123,41 @@ _endorse_note_title(const Endorse_Note *note)
    return note->title && *note->title ? note->title : _("Untitled");
 }
 
+/* The Clarity theme has native window decorations: no resize grip, and the footer row
+ * only takes space while there is a status message to show. */
+void
+endorse_ui_footer_update(Endorse *app)
+{
+   Eina_Bool clarity, show;
+
+   if (!app->footer || !app->root) return;
+   clarity = app->config->theme == ENDORSE_THEME_CLARITY;
+   if (app->grip)
+      {
+         if (clarity) evas_object_hide(app->grip);
+         else evas_object_show(app->grip);
+      }
+   show = !clarity || app->status_shown;
+   if (show == app->footer_shown) return;
+   app->footer_shown = show;
+   if (show)
+      {
+         elm_box_pack_end(app->root, app->footer);
+         evas_object_show(app->footer);
+      }
+   else
+      {
+         elm_box_unpack(app->root, app->footer);
+         evas_object_hide(app->footer);
+      }
+}
+
 static void
 _endorse_status_set(Endorse *app, const char *message)
 {
    endorse_theme_label_set(app, app->status, message, 11);
+   app->status_shown = message && *message;
+   endorse_ui_footer_update(app);
 }
 
 static Eina_Bool
@@ -178,6 +209,432 @@ _endorse_favourite_update(Endorse *app)
    elm_object_disabled_set(app->favourite_button, !app->selected);
 }
 
+/* TASKS-LIST: task-list notes (checks, subtasks, progress) */
+typedef struct
+{
+   Endorse *app;
+   Endorse_Task *task;   /* the task this widget acts on (parent for "add subtask") */
+   Endorse_Task *parent; /* parent task when the widget belongs to a subtask */
+} Endorse_Task_Ref;
+
+static void
+_endorse_task_ref_free(void *data, Evas *canvas EINA_UNUSED, Evas_Object *object EINA_UNUSED,
+                       void *event EINA_UNUSED)
+{
+   free(data);
+}
+
+static Endorse_Task_Ref *
+_endorse_task_ref(Evas_Object *owner, Endorse *app, Endorse_Task *task, Endorse_Task *parent)
+{
+   Endorse_Task_Ref *ref;
+
+   ref = calloc(1, sizeof(*ref));
+   if (!ref) return NULL;
+   ref->app = app;
+   ref->task = task;
+   ref->parent = parent;
+   evas_object_event_callback_add(owner, EVAS_CALLBACK_DEL, _endorse_task_ref_free, ref);
+   return ref;
+}
+
+static void
+_endorse_tasks_count(const Eina_List *tasks, int *done, int *total)
+{
+   const Eina_List *iterator;
+   const Endorse_Task *task;
+
+   *done = 0;
+   *total = 0;
+   EINA_LIST_FOREACH(tasks, iterator, task)
+      {
+         ++*total;
+         if (task->done) ++*done;
+      }
+}
+
+static char *
+_endorse_tasks_summary(const Eina_List *tasks)
+{
+   int done, total;
+   char text[128];
+
+   _endorse_tasks_count(tasks, &done, &total);
+   /* Translators: %d are the completed and total number of tasks. */
+   snprintf(text, sizeof(text), _("Completed: %d / %d"), done, total);
+   return strdup(text);
+}
+
+static void _endorse_tasks_rebuild(Endorse *app);
+
+static Eina_Bool
+_endorse_tasks_rebuild_job(void *data)
+{
+   Endorse *app = data;
+
+   app->tasks_job = NULL;
+   _endorse_tasks_rebuild(app);
+   return ECORE_CALLBACK_CANCEL;
+}
+
+/* Widgets cannot be deleted from their own callbacks: rebuild on the next idle turn. */
+static void
+_endorse_tasks_rebuild_later(Endorse *app)
+{
+   if (!app->tasks_job) app->tasks_job = ecore_idler_add(_endorse_tasks_rebuild_job, app);
+}
+
+static void
+_endorse_task_text_changed(void *data, Evas_Object *entry, void *event EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+   char *value;
+
+   if (!ref->task) return;
+   value = elm_entry_markup_to_utf8(elm_entry_entry_get(entry));
+   if (!value) return;
+   free(ref->task->text);
+   ref->task->text = value;
+   endorse_ui_note_touched(ref->app);
+}
+
+static void
+_endorse_task_done_changed(void *data, Evas_Object *check, void *event EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+   Eina_List *iterator;
+   Endorse_Task *sub;
+
+   if (!ref->task) return;
+   ref->task->done = elm_check_state_get(check);
+   if (!ref->parent && ref->task->done)
+      EINA_LIST_FOREACH(ref->task->subtasks, iterator, sub) sub->done = EINA_TRUE;
+   endorse_ui_note_touched(ref->app);
+   _endorse_tasks_rebuild_later(ref->app);
+}
+
+static void
+_endorse_task_check_clicked(void *data, Evas_Object *check EINA_UNUSED,
+                            const char *emission EINA_UNUSED, const char *source EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+   Eina_List *iterator;
+   Endorse_Task *sub;
+
+   if (!ref->task) return;
+   ref->task->done = !ref->task->done;
+   if (!ref->parent && ref->task->done)
+      EINA_LIST_FOREACH(ref->task->subtasks, iterator, sub) sub->done = EINA_TRUE;
+   endorse_ui_note_touched(ref->app);
+   _endorse_tasks_rebuild_later(ref->app);
+}
+
+static void
+_endorse_task_delete_clicked(void *data, Evas_Object *button EINA_UNUSED, void *event EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+   Endorse_Task *task = ref->task;
+
+   if (!task || !ref->app->selected) return;
+   ref->task = NULL;
+   if (ref->parent) ref->parent->subtasks = eina_list_remove(ref->parent->subtasks, task);
+   else ref->app->selected->tasks = eina_list_remove(ref->app->selected->tasks, task);
+   endorse_task_free(task);
+   endorse_ui_note_touched(ref->app);
+   _endorse_tasks_rebuild_later(ref->app);
+}
+
+static void
+_endorse_task_add_activated(void *data, Evas_Object *entry, void *event EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+   Endorse *app = ref->app;
+   Endorse_Task *task;
+   char *text, *start, *end;
+
+   if (!app->selected || app->selected->kind != ENDORSE_NOTE_TASKS) return;
+   text = elm_entry_markup_to_utf8(elm_entry_entry_get(entry));
+   if (!text) return;
+   start = text;
+   while (*start == ' ' || *start == '\t') ++start;
+   end = start + strlen(start);
+   while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n')) *--end = '\0';
+   if (!*start)
+      {
+         free(text);
+         return;
+      }
+
+   task = endorse_task_new(start);
+   free(text);
+   if (!task) return;
+   if (ref->task) ref->task->subtasks = eina_list_append(ref->task->subtasks, task);
+   else app->selected->tasks = eina_list_append(app->selected->tasks, task);
+
+   elm_entry_entry_set(entry, "");
+   if (ref->task) evas_object_data_set(app->tasks_view, "endorse.tasks.focus", ref->task);
+   else elm_object_focus_set(entry, EINA_TRUE);
+   endorse_ui_note_touched(app);
+   _endorse_tasks_rebuild_later(app);
+}
+
+static Evas_Object *
+_endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bool done)
+{
+   Evas_Object *entry;
+   char *markup;
+
+   entry = elm_entry_add(parent);
+   elm_entry_single_line_set(entry, EINA_TRUE);
+   elm_entry_scrollable_set(entry, EINA_TRUE);
+   elm_entry_cnp_mode_set(entry, ELM_CNP_MODE_PLAINTEXT);
+   markup = elm_entry_utf8_to_markup(text ? text : "");
+   elm_entry_entry_set(entry, markup);
+   free(markup);
+   evas_object_size_hint_weight_set(entry, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(entry, EVAS_HINT_FILL, 0.5);
+   endorse_theme_entry_extra_set(app, entry, done ? "strikethrough=on " : NULL);
+   if (done) evas_object_color_set(entry, 150, 150, 150, 150);
+   evas_object_data_set(entry, "endorse.task.entry", entry);
+   evas_object_show(entry);
+   return entry;
+}
+
+static Evas_Object *
+_endorse_task_add_entry(Endorse *app, Evas_Object *parent, Endorse_Task *task, const char *guide)
+{
+   Evas_Object *entry;
+
+   entry = _endorse_task_entry(app, parent, "", EINA_FALSE);
+   elm_object_part_text_set(entry, "guide", guide);
+   evas_object_smart_callback_add(entry, "activated", _endorse_task_add_activated,
+                                  _endorse_task_ref(entry, app, task, NULL));
+   return entry;
+}
+
+static Evas_Object *
+_endorse_task_delete_button(Endorse *app, Evas_Object *parent, Endorse_Task *task,
+                            Endorse_Task *parent_task)
+{
+   Evas_Object *button, *icon;
+
+   button = elm_button_add(parent);
+   icon = elm_icon_add(button);
+   if (elm_icon_standard_set(icon, "edit-delete") || elm_icon_standard_set(icon, "delete"))
+      {
+         elm_object_style_set(button, "endorse/icon");
+         evas_object_size_hint_min_set(icon, ELM_SCALE_SIZE(15), ELM_SCALE_SIZE(15));
+         evas_object_size_hint_min_set(button, ELM_SCALE_SIZE(29), ELM_SCALE_SIZE(27));
+         elm_object_part_content_set(button, "icon", icon);
+      }
+   else
+      {
+         evas_object_del(icon);
+         elm_object_text_set(button, "×");
+      }
+   elm_object_tooltip_text_set(button, _("Delete task"));
+   elm_object_access_info_set(button, _("Delete task"));
+   evas_object_size_hint_weight_set(button, 0, 0);
+   evas_object_size_hint_align_set(button, 0.5, 0.5);
+   evas_object_smart_callback_add(button, "clicked", _endorse_task_delete_clicked,
+                                  _endorse_task_ref(button, app, task, parent_task));
+   evas_object_show(button);
+   return button;
+}
+
+static Evas_Object *
+_endorse_task_row(Endorse *app, Evas_Object *parent, Endorse_Task *task, Endorse_Task *parent_task)
+{
+   Evas_Object *row, *check, *entry;
+
+   row = elm_box_add(parent);
+   elm_box_horizontal_set(row, EINA_TRUE);
+   elm_box_padding_set(row, ELM_SCALE_SIZE(8), 0);
+   evas_object_size_hint_weight_set(row, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(row, EVAS_HINT_FILL, 0.5);
+   if (parent_task) evas_object_size_hint_padding_set(row, ELM_SCALE_SIZE(32), 0, 0, 0);
+
+   check = endorse_theme_check_add(row);
+   if (check)
+      {
+         elm_layout_signal_emit(check, task->done ? "endorse,check,on" : "endorse,check,off", "endorse");
+         elm_layout_signal_callback_add(check, "endorse,check,clicked", "endorse",
+                                        _endorse_task_check_clicked,
+                                        _endorse_task_ref(check, app, task, parent_task));
+      }
+   else
+      {
+         check = elm_check_add(row);
+         elm_check_state_set(check, task->done);
+         evas_object_size_hint_align_set(check, 0.5, 0.5);
+         evas_object_size_hint_weight_set(check, 0, 0);
+         evas_object_smart_callback_add(check, "changed", _endorse_task_done_changed,
+                                        _endorse_task_ref(check, app, task, parent_task));
+      }
+   elm_box_pack_end(row, check);
+   evas_object_show(check);
+
+   entry = _endorse_task_entry(app, row, task->text, task->done);
+   evas_object_smart_callback_add(entry, "changed,user", _endorse_task_text_changed,
+                                  _endorse_task_ref(entry, app, task, parent_task));
+   elm_box_pack_end(row, entry);
+
+   elm_box_pack_end(row, _endorse_task_delete_button(app, row, task, parent_task));
+   evas_object_show(row);
+   return row;
+}
+
+static void
+_endorse_tasks_progress_update(Endorse *app)
+{
+   Evas_Object *label;
+   char *text;
+
+   label = evas_object_data_get(app->tasks_view, "endorse.tasks.progress");
+   if (!label || !app->selected) return;
+   text = _endorse_tasks_summary(app->selected->tasks);
+   elm_object_text_set(label, text);
+   free(text);
+}
+
+static void
+_endorse_tasks_rebuild(Endorse *app)
+{
+   Evas_Object *list, *card, *entry, *label, *separator, *focus_entry = NULL;
+   Endorse_Task *task, *sub, *focus_task;
+   Endorse_Note *note;
+   Eina_List *iterator, *sub_iterator;
+
+   if (!app->tasks_view) return;
+   list = evas_object_data_get(app->tasks_view, "endorse.tasks.list");
+   focus_task = evas_object_data_get(app->tasks_view, "endorse.tasks.focus");
+   evas_object_data_del(app->tasks_view, "endorse.tasks.focus");
+   note = app->selected;
+
+   elm_box_clear(list);
+   if (!note || note->kind != ENDORSE_NOTE_TASKS) return;
+   _endorse_tasks_progress_update(app);
+
+   EINA_LIST_FOREACH(note->tasks, iterator, task)
+      {
+         card = elm_box_add(list);
+         elm_box_padding_set(card, 0, ELM_SCALE_SIZE(2));
+         evas_object_size_hint_weight_set(card, EVAS_HINT_EXPAND, 0);
+         evas_object_size_hint_align_set(card, EVAS_HINT_FILL, 0);
+         elm_box_pack_end(card, _endorse_task_row(app, card, task, NULL));
+
+         if (task->subtasks)
+            {
+               char *summary = _endorse_tasks_summary(task->subtasks);
+
+               label = elm_label_add(card);
+               elm_object_text_set(label, eina_slstr_printf("<font_size=9>%s</font_size>", summary));
+               free(summary);
+               evas_object_size_hint_align_set(label, 0, 0.5);
+               evas_object_size_hint_padding_set(label, ELM_SCALE_SIZE(40), 0, 0, 0);
+               elm_box_pack_end(card, label);
+               evas_object_show(label);
+            }
+         EINA_LIST_FOREACH(task->subtasks, sub_iterator, sub)
+            elm_box_pack_end(card, _endorse_task_row(app, card, sub, task));
+
+         entry = _endorse_task_add_entry(app, card, task, _("Add new subtask"));
+         evas_object_size_hint_padding_set(entry, ELM_SCALE_SIZE(40), 0, 0, 0);
+         elm_box_pack_end(card, entry);
+         if (task == focus_task) focus_entry = entry;
+
+         evas_object_show(card);
+         elm_box_pack_end(list, card);
+
+         separator = elm_separator_add(list);
+         elm_separator_horizontal_set(separator, EINA_TRUE);
+         evas_object_size_hint_weight_set(separator, EVAS_HINT_EXPAND, 0);
+         evas_object_size_hint_align_set(separator, EVAS_HINT_FILL, 0.5);
+         elm_box_pack_end(list, separator);
+         evas_object_show(separator);
+      }
+   if (focus_entry) elm_object_focus_set(focus_entry, EINA_TRUE);
+}
+
+static Evas_Object *
+_endorse_tasks_view_add(Endorse *app)
+{
+   Evas_Object *view, *entry, *progress, *scroller, *list;
+
+   view = elm_box_add(app->editor);
+   elm_box_padding_set(view, 0, ELM_SCALE_SIZE(8));
+   evas_object_size_hint_weight_set(view, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
+   evas_object_size_hint_align_set(view, EVAS_HINT_FILL, EVAS_HINT_FILL);
+
+   entry = _endorse_task_add_entry(app, view, NULL, _("Add new task"));
+   elm_box_pack_end(view, entry);
+
+   progress = elm_label_add(view);
+   evas_object_size_hint_align_set(progress, 0, 0.5);
+   evas_object_size_hint_padding_set(progress, ELM_SCALE_SIZE(6), 0, 0, 0);
+   elm_box_pack_end(view, progress);
+   evas_object_show(progress);
+
+   scroller = elm_scroller_add(view);
+   elm_scroller_policy_set(scroller, ELM_SCROLLER_POLICY_OFF, ELM_SCROLLER_POLICY_AUTO);
+   elm_scroller_bounce_set(scroller, EINA_FALSE, EINA_FALSE);
+   evas_object_size_hint_weight_set(scroller, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
+   evas_object_size_hint_align_set(scroller, EVAS_HINT_FILL, EVAS_HINT_FILL);
+   list = elm_box_add(scroller);
+   elm_box_padding_set(list, 0, ELM_SCALE_SIZE(6));
+   evas_object_size_hint_weight_set(list, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(list, EVAS_HINT_FILL, 0);
+   elm_object_content_set(scroller, list);
+   evas_object_show(list);
+   elm_box_pack_end(view, scroller);
+   evas_object_show(scroller);
+
+   evas_object_data_set(view, "endorse.tasks.list", list);
+   evas_object_data_set(view, "endorse.tasks.progress", progress);
+   evas_object_data_set(view, "endorse.tasks.add", entry);
+   evas_object_hide(view);
+   return view;
+}
+
+/* Swap the free-text editor for the task view (and back) depending on the note. */
+static void
+_endorse_editor_mode(Endorse *app, Eina_Bool tasks)
+{
+   if (!app->tasks_view || tasks == app->tasks_mode) return;
+   app->tasks_mode = tasks;
+   if (tasks)
+      {
+         elm_box_unpack(app->editor, app->description);
+         evas_object_hide(app->description);
+         elm_box_pack_end(app->editor, app->tasks_view);
+         evas_object_show(app->tasks_view);
+      }
+   else
+      {
+         elm_box_unpack(app->editor, app->tasks_view);
+         evas_object_hide(app->tasks_view);
+         elm_box_pack_end(app->editor, app->description);
+         evas_object_show(app->description);
+      }
+}
+
+void
+endorse_tasks_refresh(Endorse *app)
+{
+   Evas_Object *focused;
+
+   if (!app->tasks_view || !app->tasks_mode) return;
+   /* Palette/config events must not recreate the rows while the user is typing in one. */
+   focused = elm_object_focused_object_get(app->win);
+   if (focused && evas_object_data_get(focused, "endorse.task.entry"))
+      {
+         if (getenv("ENDORSE_DEBUG")) fprintf(stderr, "[endorse] rebuild of tasks skipped (typing)\n");
+         return;
+      }
+   if (getenv("ENDORSE_DEBUG")) fprintf(stderr, "[endorse] tasks refresh\n");
+   _endorse_tasks_rebuild(app);
+}
+
 static void
 _endorse_editor_set(Endorse *app, Endorse_Note *note, Elm_Object_Item *item)
 {
@@ -199,6 +656,8 @@ _endorse_editor_set(Endorse *app, Endorse_Note *note, Elm_Object_Item *item)
    elm_object_disabled_set(app->title, !note);
    elm_object_disabled_set(app->description, !note);
    _endorse_favourite_update(app);
+   _endorse_editor_mode(app, note && note->kind == ENDORSE_NOTE_TASKS);
+   _endorse_tasks_rebuild(app);
    app->loading = EINA_FALSE;
 
    free(title);
@@ -238,6 +697,30 @@ _endorse_editor_changed(void *data, Evas_Object *object, void *event EINA_UNUSED
    if (!app->save_timer) _endorse_autosave(app);
 }
 
+void
+endorse_ui_note_touched(Endorse *app)
+{
+   Elm_Object_Item *previous;
+
+   if (app->loading || !app->selected) return;
+
+   previous = elm_genlist_item_prev_get(app->selected_item);
+   if ((previous && elm_genlist_item_type_get(previous) != ELM_GENLIST_ITEM_GROUP) ||
+       (!app->selected->favourite && _endorse_note_group(app->selected, app->list_day) !=
+                                    ENDORSE_GROUP_TODAY))
+      app->list_needs_sort = EINA_TRUE;
+
+   app->selected->modified = time(NULL);
+   app->selected->dirty = EINA_TRUE;
+   app->dirty = EINA_TRUE;
+   elm_genlist_item_fields_update(app->selected_item, NULL, ELM_GENLIST_ITEM_FIELD_TEXT);
+   _endorse_tasks_progress_update(app);
+
+   if (app->save_timer) ecore_timer_del(app->save_timer);
+   app->save_timer = ecore_timer_add(0.5, _endorse_autosave, app);
+   if (!app->save_timer) _endorse_autosave(app);
+}
+
 static char *
 _endorse_row_text(void *data, Evas_Object *list, const char *part)
 {
@@ -250,6 +733,18 @@ _endorse_row_text(void *data, Evas_Object *list, const char *part)
    if (!strcmp(part, "elm.text"))
       return elm_entry_utf8_to_markup(_endorse_note_title(note));
    if (strcmp(part, "elm.text.sub")) return NULL;
+
+   if (note->kind == ENDORSE_NOTE_TASKS)
+      {
+         char *date = _endorse_note_relative_date(note, app->list_day);
+         char *progress = _endorse_tasks_summary(note->tasks);
+         char text[256];
+
+         snprintf(text, sizeof(text), "%s · %s", progress ? progress : "", date ? date : "");
+         free(date);
+         free(progress);
+         return strdup(text);
+      }
 
    return _endorse_note_relative_date(note, app->list_day);
 }
@@ -482,15 +977,14 @@ _endorse_date_tick(void *data)
 }
 
 static void
-_endorse_add_clicked(void *data, Evas_Object *object EINA_UNUSED, void *event EINA_UNUSED)
+_endorse_note_new(Endorse *app, int kind)
 {
-   Endorse *app;
    Endorse_Note *note;
 
-   app = data;
    note = calloc(1, sizeof(Endorse_Note));
 
    if (!note) return;
+   note->kind = kind;
    note->modified = time(NULL);
    if (!endorse_note_save(note))
       {
@@ -505,6 +999,18 @@ _endorse_add_clicked(void *data, Evas_Object *object EINA_UNUSED, void *event EI
    _endorse_list_rebuild(app, note);
    endorse_theme_animate(app->frame);
    elm_object_focus_set(app->title, EINA_TRUE);
+}
+
+static void
+_endorse_add_clicked(void *data, Evas_Object *object EINA_UNUSED, void *event EINA_UNUSED)
+{
+   _endorse_note_new(data, ENDORSE_NOTE_TEXT);
+}
+
+static void
+_endorse_add_tasks_clicked(void *data, Evas_Object *object EINA_UNUSED, void *event EINA_UNUSED)
+{
+   _endorse_note_new(data, ENDORSE_NOTE_TASKS);
 }
 
 static void
@@ -626,6 +1132,8 @@ _endorse_menu_clicked(void *data, Evas_Object *button, void *event EINA_UNUSED)
       {
          app->menu = elm_menu_add(app->win);
          elm_menu_item_add(app->menu, NULL, "document-new", _("New note"), _endorse_add_clicked, app);
+         elm_menu_item_add(app->menu, NULL, "view-list-details", _("New task list"),
+                           _endorse_add_tasks_clicked, app);
          elm_menu_item_add(app->menu, NULL, "preferences-system", _("Settings"),
                            _endorse_settings_show, app);
          elm_menu_item_separator_add(app->menu, NULL);
@@ -813,6 +1321,7 @@ endorse_ui_add(Endorse *app)
 
    _endorse_title_button(bar, "menu", _("Menu"), _endorse_menu_clicked, app);
    _endorse_title_button(bar, "add", _("New note"), _endorse_add_clicked, app);
+   _endorse_title_button(bar, "tasks", _("New task list"), _endorse_add_tasks_clicked, app);
    _endorse_title_button(bar, "shuffle", _("Random note"), _endorse_shuffle_clicked, app);
 
    drag_area = evas_object_rectangle_add(evas_object_evas_get(bar));
@@ -901,6 +1410,7 @@ endorse_ui_add(Endorse *app)
    evas_object_size_hint_align_set(app->favourite_button, 0.5, 0.5);
 
    app->description = _endorse_entry(app, app->editor, EINA_FALSE);
+   app->tasks_view = _endorse_tasks_view_add(app);
    endorse_theme_editor_set(app);
    endorse_theme_cards_sync(app);
 
@@ -913,6 +1423,10 @@ endorse_ui_add(Endorse *app)
    endorse_theme_label_set(app, app->grip, "◢", 11);
    evas_object_event_callback_add(app->grip, EVAS_CALLBACK_MOUSE_DOWN, _endorse_resize, app);
    _endorse_pack(footer, app->grip, 0, 0);
+   app->footer = footer;
+   app->root = root;
+   app->footer_shown = EINA_TRUE;
+   endorse_ui_footer_update(app);
 
    app->row_class = elm_genlist_item_class_new();
    app->row_class->item_style = "double_label";
@@ -942,6 +1456,7 @@ endorse_ui_shutdown(Endorse *app)
 {
    if (app->save_timer) ecore_timer_del(app->save_timer);
    if (app->date_timer) ecore_timer_del(app->date_timer);
+   if (app->tasks_job) ecore_idler_del(app->tasks_job);
    if (app->theme_config_handler) ecore_event_handler_del(app->theme_config_handler);
    if (!elm_win_maximized_get(app->win))
       evas_object_geometry_get(app->win, NULL, NULL, &app->config->width, &app->config->height);

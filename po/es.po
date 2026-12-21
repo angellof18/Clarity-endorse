@@ -279,3 +279,23 @@ msgstr "No se pudo leer el archivo de nota %s.\n"
 #: src/lib/endorse_shuffle.c:155
 msgid "Shuffle again"
 msgstr "Mezclar de nuevo"
+
+# Agrega estas entradas al final de po/es.po de Endorse (y a po/endorse.pot si lo mantienes).
+ 
+msgid "New task list"
+msgstr "Nueva lista de tareas"
+ 
+msgid "Add new task"
+msgstr "Añadir nueva tarea"
+ 
+msgid "Add new subtask"
+msgstr "Añadir nueva subtarea"
+ 
+#. Translators: %d are the completed and total number of tasks.
+#, c-format
+msgid "Completed: %d / %d"
+msgstr "Completado: %d / %d"
+ 
+msgid "Delete task"
+msgstr "Eliminar tarea"
+
