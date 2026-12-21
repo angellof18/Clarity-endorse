@@ -298,6 +298,129 @@ _endorse_task_text_changed(void *data, Evas_Object *entry, void *event EINA_UNUS
    endorse_ui_note_touched(ref->app);
 }
 
+/* TASKS-ANIM: smooth check/uncheck animation (check pop, text fade, delayed re-sort). */
+typedef struct
+{
+   Evas_Object *obj;
+   Ecore_Animator *animator;
+   int from, to;
+} Endorse_Fade;
+
+static void
+_endorse_fade_del(void *data, Evas *evas EINA_UNUSED, Evas_Object *obj EINA_UNUSED, void *event EINA_UNUSED)
+{
+   Endorse_Fade *fade = data;
+
+   if (fade->animator) ecore_animator_del(fade->animator);
+   free(fade);
+}
+
+static void
+_endorse_fade_set(Evas_Object *obj, int alpha)
+{
+   evas_object_color_set(obj, alpha, alpha, alpha, alpha);
+}
+
+static Eina_Bool
+_endorse_fade_tick(void *data, double pos)
+{
+   Endorse_Fade *fade = data;
+   double eased = ecore_animator_pos_map(pos, ECORE_POS_MAP_DECELERATE, 0, 0);
+
+   if (pos >= 1.0)
+      {
+         _endorse_fade_set(fade->obj, fade->to);
+         fade->animator = NULL;
+         return ECORE_CALLBACK_CANCEL;
+      }
+   _endorse_fade_set(fade->obj, fade->from + (int)((fade->to - fade->from) * eased));
+   return ECORE_CALLBACK_RENEW;
+}
+
+static void
+_endorse_fade(Evas_Object *obj, int from, int to, double seconds)
+{
+   Endorse_Fade *fade = evas_object_data_get(obj, "endorse.fade");
+
+   if (!fade)
+      {
+         fade = calloc(1, sizeof(Endorse_Fade));
+         if (!fade) return;
+         fade->obj = obj;
+         evas_object_data_set(obj, "endorse.fade", fade);
+         evas_object_event_callback_add(obj, EVAS_CALLBACK_DEL, _endorse_fade_del, fade);
+      }
+   if (fade->animator) ecore_animator_del(fade->animator);
+   fade->from = from;
+   fade->to = to;
+   _endorse_fade_set(obj, from);
+   fade->animator = ecore_animator_timeline_add(seconds, _endorse_fade_tick, fade);
+}
+
+static void
+_endorse_task_animate_text(Endorse *app, Evas_Object *check, Eina_Bool done)
+{
+   Evas_Object *entry = evas_object_data_get(check, "endorse.task.entry.of");
+
+   if (!entry) return;
+   endorse_theme_entry_extra_set(app, entry, done ? "strikethrough=on strikethrough_color=#8c8c8c " : NULL);
+   _endorse_fade(entry, done ? 255 : 150, done ? 150 : 255, 0.25);
+}
+
+static Eina_Bool
+_endorse_tasks_delayed_cb(void *data)
+{
+   Endorse *app = data;
+
+   if (!app->tasks_view) return ECORE_CALLBACK_CANCEL;
+   evas_object_data_del(app->tasks_view, "endorse.tasks.timer");
+   evas_object_data_set(app->tasks_view, "endorse.tasks.fade", app);
+   _endorse_tasks_rebuild(app);
+   return ECORE_CALLBACK_CANCEL;
+}
+
+/* Let the animation play, then re-sort (completed last) with a soft fade-in. */
+static void
+_endorse_tasks_rebuild_delayed(Endorse *app)
+{
+   Ecore_Timer *timer;
+
+   if (!app->tasks_view) return;
+   timer = evas_object_data_get(app->tasks_view, "endorse.tasks.timer");
+   if (timer) ecore_timer_del(timer);
+   evas_object_data_set(app->tasks_view, "endorse.tasks.timer",
+                        ecore_timer_add(0.4, _endorse_tasks_delayed_cb, app));
+}
+
+/* Enter inside a (wrapping) task field means "accept", not a new line. */
+static void
+_endorse_task_newline(void *data EINA_UNUSED, Evas_Object *entry, void *event EINA_UNUSED)
+{
+   const char *markup = elm_entry_entry_get(entry);
+   Eina_Strbuf *clean;
+   Eina_Bool found = EINA_FALSE;
+   char *result;
+
+   if (!markup) return;
+   clean = eina_strbuf_new();
+   while (*markup)
+      {
+         if (!strncmp(markup, "<br/>", 5)) { markup += 5; found = EINA_TRUE; continue; }
+         if (!strncmp(markup, "<br>", 4)) { markup += 4; found = EINA_TRUE; continue; }
+         if (!strncmp(markup, "<ps/>", 5)) { markup += 5; found = EINA_TRUE; continue; }
+         eina_strbuf_append_char(clean, *markup++);
+      }
+   if (found)
+      {
+         result = eina_strbuf_string_steal(clean);
+         elm_entry_entry_set(entry, result);
+         elm_entry_cursor_end_set(entry);
+         free(result);
+         evas_object_smart_callback_call(entry, "activated", NULL);
+      }
+   eina_strbuf_free(clean);
+}
+
 /* TASKS-SYNC: a task and its subtasks stay consistent (checking or unchecking a task
  * does the same to its subtasks; completing every subtask completes the task). */
 static void
@@ -338,7 +461,7 @@ _endorse_task_done_changed(void *data, Evas_Object *check, void *event EINA_UNUS
 }
 
 static void
-_endorse_task_check_clicked(void *data, Evas_Object *check EINA_UNUSED,
+_endorse_task_check_clicked(void *data, Evas_Object *check,
                             const char *emission EINA_UNUSED, const char *source EINA_UNUSED)
 {
    Endorse_Task_Ref *ref = data;
@@ -349,8 +472,10 @@ _endorse_task_check_clicked(void *data, Evas_Object *check EINA_UNUSED,
    ref->task->done = !ref->task->done;
    /* TASKS-FIX: subtask reopening is handled in the propagate helper. */
    _endorse_task_propagate(ref);
+   elm_layout_signal_emit(check, ref->task->done ? "endorse,check,on" : "endorse,check,off", "endorse");
+   _endorse_task_animate_text(ref->app, check, ref->task->done);
    endorse_ui_note_touched(ref->app);
-   _endorse_tasks_rebuild_later(ref->app);
+   _endorse_tasks_rebuild_delayed(ref->app);
 }
 
 static void
@@ -402,24 +527,7 @@ _endorse_task_add_activated(void *data, Evas_Object *entry, void *event EINA_UNU
    _endorse_tasks_rebuild_later(app);
 }
 
-/* TASKS-SCROLL: the mouse wheel over a task field scrolls the whole list, not the field. */
-static void
-_endorse_task_wheel(void *data, Evas *evas EINA_UNUSED, Evas_Object *entry EINA_UNUSED, void *event)
-{
-   Endorse *app = data;
-   Evas_Event_Mouse_Wheel *ev = event;
-   Evas_Object *scroller;
-   Evas_Coord x, y, w, h;
-
-   if (!app->tasks_view) return;
-   scroller = evas_object_data_get(app->tasks_view, "endorse.tasks.scroller");
-   if (!scroller) return;
-   ev->event_flags |= EVAS_EVENT_FLAG_ON_HOLD;
-   elm_scroller_region_get(scroller, &x, &y, &w, &h);
-   y += ev->z * ELM_SCALE_SIZE(40);
-   if (y < 0) y = 0;
-   elm_scroller_region_show(scroller, x, y, w, h);
-}
+/* TASKS-SCROLL / TASKS-SMOOTH: task fields do not scroll, so the wheel reaches the list natively. */
 
 static Evas_Object *
 _endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bool done)
@@ -428,8 +536,11 @@ _endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bo
    char *markup;
 
    entry = elm_entry_add(parent);
-   elm_entry_single_line_set(entry, EINA_TRUE);
-   elm_entry_scrollable_set(entry, EINA_TRUE);
+   /* Long text wraps onto the next line; no inner scrolling. */
+   elm_entry_single_line_set(entry, EINA_FALSE);
+   elm_entry_scrollable_set(entry, EINA_FALSE);
+   elm_entry_line_wrap_set(entry, ELM_WRAP_MIXED);
+   evas_object_smart_callback_add(entry, "changed,user", _endorse_task_newline, NULL);
    elm_entry_cnp_mode_set(entry, ELM_CNP_MODE_PLAINTEXT);
    markup = elm_entry_utf8_to_markup(text ? text : "");
    elm_entry_entry_set(entry, markup);
@@ -439,8 +550,6 @@ _endorse_task_entry(Endorse *app, Evas_Object *parent, const char *text, Eina_Bo
    endorse_theme_entry_extra_set(app, entry, done ? "strikethrough=on strikethrough_color=#8c8c8c " : NULL);
    if (done) evas_object_color_set(entry, 150, 150, 150, 150);
    evas_object_data_set(entry, "endorse.task.entry", entry);
-   evas_object_event_callback_priority_add(entry, EVAS_CALLBACK_MOUSE_WHEEL, EVAS_CALLBACK_PRIORITY_BEFORE,
-                                           _endorse_task_wheel, app);
    evas_object_show(entry);
    return entry;
 }
@@ -502,7 +611,7 @@ _endorse_task_row(Endorse *app, Evas_Object *parent, Endorse_Task *task, Endorse
    check = endorse_theme_check_add(row);
    if (check)
       {
-         elm_layout_signal_emit(check, task->done ? "endorse,check,on" : "endorse,check,off", "endorse");
+         elm_layout_signal_emit(check, task->done ? "endorse,check,init,on" : "endorse,check,init,off", "endorse");
          elm_layout_signal_callback_add(check, "endorse,check,clicked", "endorse",
                                         _endorse_task_check_clicked,
                                         _endorse_task_ref(check, app, task, parent_task));
@@ -520,6 +629,7 @@ _endorse_task_row(Endorse *app, Evas_Object *parent, Endorse_Task *task, Endorse
    evas_object_show(check);
 
    entry = _endorse_task_entry(app, row, task->text, task->done);
+   evas_object_data_set(check, "endorse.task.entry.of", entry);
    evas_object_smart_callback_add(entry, "changed,user", _endorse_task_text_changed,
                                   _endorse_task_ref(entry, app, task, parent_task));
    elm_box_pack_end(row, entry);
@@ -616,6 +726,8 @@ _endorse_tasks_rebuild(Endorse *app)
          evas_smart_objects_calculate(evas_object_evas_get(list));
          elm_scroller_region_show(scroller, rx, ry, rw, rh);
       }
+   /* No fade-in of the whole list: it made it blink. */
+   evas_object_data_del(app->tasks_view, "endorse.tasks.fade");
    if (focus_entry) elm_object_focus_set(focus_entry, EINA_TRUE);
 }
 
