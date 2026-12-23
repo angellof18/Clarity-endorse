@@ -261,6 +261,15 @@ collections {
       }
    }
 
+   /* TASKS-CARDS2: scroller used only as a clip by the accordion: no edge shadows, no bars. */
+   group { name: "elm/scroller/base/endorse/clip";
+      parts {
+         part { name: "elm.swallow.content"; type: SWALLOW;
+            description { state: "default" 0.0; }
+         }
+      }
+   }
+
    ENDORSE_WINDOW("endorse/post-it", "endorse_post_it_body.svg",
                   1,
                   "endorse_post_it_motion.svg", .50, 4, .50, -4, .22, .31, DECELERATE)

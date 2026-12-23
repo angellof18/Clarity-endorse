@@ -597,16 +597,16 @@ _endorse_task_delete_button(Endorse *app, Evas_Object *parent, Endorse_Task *tas
 }
 
 /* TASKS-ACCORDION: subtasks and the "add subtask" field live in a collapsible section. */
+static void _endorse_task_section_toggle(Endorse_Task_Ref *ref, Evas_Object *button);
+
 static void
-_endorse_task_expand_clicked(void *data, Evas_Object *button EINA_UNUSED, void *event EINA_UNUSED)
+_endorse_task_expand_clicked(void *data, Evas_Object *button, void *event EINA_UNUSED)
 {
    Endorse_Task_Ref *ref = data;
 
    if (!ref->task) return;
-   ref->task->expanded = !ref->task->expanded;
-   /* TASKS-CARDS: the next rebuild animates this task's section (slide + fade). */
-   evas_object_data_set(ref->app->tasks_view, "endorse.tasks.anim", ref->task);
-   _endorse_tasks_rebuild_later(ref->app);
+   /* TASKS-CARDS2: opened and closed in place (no rebuild), so nothing flickers. */
+   _endorse_task_section_toggle(ref, button);
 }
 
 static Evas_Object *
@@ -715,16 +715,32 @@ _endorse_tasks_section_header(Evas_Object *parent, const char *title)
    return box;
 }
 
-/* TASKS-CARDS: accordion animation (slide + fade) of the subtasks section. The section sits in a
- * scroller (a clip) next to a spacer whose height is animated, so the cards below move smoothly. */
+/* TASKS-CARDS2: accordion animation (slide + fade) of the subtasks section, done in place.
+ * The section sits in a scroller used only as a clip (style without edge shadows) next to a
+ * spacer whose height is animated, so the cards below move smoothly. */
 typedef struct
 {
    Endorse *app;
    Endorse_Task *task;
-   Evas_Object *table, *spacer, *inner;
+   Evas_Object *card, *table, *spacer, *scroller, *inner, *entry;
    Ecore_Animator *animator;
    int dir; /* 1 opening, -1 closing */
 } Endorse_Reveal;
+
+static Evas_Object *
+_endorse_task_section_fill(Endorse *app, Evas_Object *body, Endorse_Task *task)
+{
+   Eina_List *iterator;
+   Endorse_Task *sub;
+   Evas_Object *entry;
+
+   EINA_LIST_FOREACH(task->subtasks, iterator, sub)
+      elm_box_pack_end(body, _endorse_task_row(app, body, sub, task));
+   entry = _endorse_task_add_entry(app, body, task, _("Add new subtask"));
+   evas_object_size_hint_padding_set(entry, ELM_SCALE_SIZE(40), 0, 0, 0);
+   elm_box_pack_end(body, entry);
+   return entry;
+}
 
 static void
 _endorse_reveal_del(void *data, Evas *evas EINA_UNUSED, Evas_Object *obj EINA_UNUSED, void *event EINA_UNUSED)
@@ -754,40 +770,49 @@ _endorse_reveal_tick(void *data, double pos)
    Endorse_Reveal *r = data;
    double eased = ecore_animator_pos_map(pos, ECORE_POS_MAP_SINUSOIDAL, 0, 0);
 
-   if (pos >= 1.0)
+   if (pos < 1.0)
       {
-         r->animator = NULL;
-         if (r->app->selected && eina_list_data_find(r->app->selected->tasks, r->task))
-            {
-               if (r->dir > 0) evas_object_data_set(r->app->tasks_view, "endorse.tasks.focus", r->task);
-               /* Same content, no animation: the section takes its natural, live-resizing layout. */
-               _endorse_tasks_rebuild_later(r->app);
-            }
-         return ECORE_CALLBACK_CANCEL;
+         _endorse_reveal_set(r, r->dir > 0 ? eased : 1.0 - eased);
+         return ECORE_CALLBACK_RENEW;
       }
-   _endorse_reveal_set(r, r->dir > 0 ? eased : 1.0 - eased);
-   return ECORE_CALLBACK_RENEW;
+   r->animator = NULL;
+   if (r->dir > 0)
+      {
+         /* Open: from now on the section has its natural, live-resizing height. */
+         evas_object_size_hint_min_set(r->spacer, 0, 0);
+         evas_object_size_hint_max_set(r->spacer, -1, -1);
+         elm_scroller_content_min_limit(r->scroller, EINA_FALSE, EINA_TRUE);
+         _endorse_fade_set(r->inner, 255);
+         if (r->entry) elm_object_focus_set(r->entry, EINA_TRUE);
+      }
+   else
+      {
+         elm_box_unpack(r->card, r->table);
+         evas_object_del(r->table); /* frees r */
+      }
+   return ECORE_CALLBACK_CANCEL;
 }
 
 static Endorse_Reveal *
-_endorse_reveal_add(Endorse *app, Evas_Object *parent, Evas_Object *inner, Endorse_Task *task, int dir)
+_endorse_reveal_add(Endorse *app, Evas_Object *card, Evas_Object *inner, Endorse_Task *task, int dir)
 {
    Endorse_Reveal *r;
-   Evas_Object *scroller;
 
    r = calloc(1, sizeof(*r));
    if (!r) return NULL;
    r->app = app;
    r->task = task;
+   r->card = card;
    r->inner = inner;
    r->dir = dir;
 
-   r->table = elm_table_add(parent);
+   r->table = elm_table_add(card);
    evas_object_size_hint_weight_set(r->table, EVAS_HINT_EXPAND, 0);
    evas_object_size_hint_align_set(r->table, EVAS_HINT_FILL, 0);
+   evas_object_data_set(r->table, "endorse.reveal", r);
    evas_object_event_callback_add(r->table, EVAS_CALLBACK_DEL, _endorse_reveal_del, r);
 
-   r->spacer = evas_object_rectangle_add(evas_object_evas_get(parent));
+   r->spacer = evas_object_rectangle_add(evas_object_evas_get(card));
    evas_object_color_set(r->spacer, 0, 0, 0, 0);
    evas_object_pass_events_set(r->spacer, EINA_TRUE);
    evas_object_size_hint_weight_set(r->spacer, EVAS_HINT_EXPAND, 0);
@@ -796,30 +821,107 @@ _endorse_reveal_add(Endorse *app, Evas_Object *parent, Evas_Object *inner, Endor
    elm_table_pack(r->table, r->spacer, 0, 0, 1, 1);
    evas_object_show(r->spacer);
 
-   scroller = elm_scroller_add(r->table);
-   elm_scroller_policy_set(scroller, ELM_SCROLLER_POLICY_OFF, ELM_SCROLLER_POLICY_OFF);
-   elm_scroller_bounce_set(scroller, EINA_FALSE, EINA_FALSE);
-   elm_scroller_wheel_disabled_set(scroller, EINA_TRUE);
-   elm_scroller_movement_block_set(scroller, ELM_SCROLLER_MOVEMENT_BLOCK_HORIZONTAL |
-                                             ELM_SCROLLER_MOVEMENT_BLOCK_VERTICAL);
-   evas_object_size_hint_weight_set(scroller, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
-   evas_object_size_hint_align_set(scroller, EVAS_HINT_FILL, EVAS_HINT_FILL);
+   r->scroller = elm_scroller_add(r->table);
+   elm_object_style_set(r->scroller, "endorse/clip");
+   elm_scroller_policy_set(r->scroller, ELM_SCROLLER_POLICY_OFF, ELM_SCROLLER_POLICY_OFF);
+   elm_scroller_bounce_set(r->scroller, EINA_FALSE, EINA_FALSE);
+   elm_scroller_wheel_disabled_set(r->scroller, EINA_TRUE);
+   elm_scroller_movement_block_set(r->scroller, ELM_SCROLLER_MOVEMENT_BLOCK_HORIZONTAL |
+                                                ELM_SCROLLER_MOVEMENT_BLOCK_VERTICAL);
+   evas_object_size_hint_weight_set(r->scroller, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
+   evas_object_size_hint_align_set(r->scroller, EVAS_HINT_FILL, EVAS_HINT_FILL);
    evas_object_size_hint_weight_set(inner, EVAS_HINT_EXPAND, 0);
    evas_object_size_hint_align_set(inner, EVAS_HINT_FILL, 0);
-   elm_object_content_set(scroller, inner);
+   elm_object_content_set(r->scroller, inner);
    evas_object_show(inner);
-   elm_table_pack(r->table, scroller, 0, 0, 1, 1);
-   evas_object_show(scroller);
+   elm_table_pack(r->table, r->scroller, 0, 0, 1, 1);
+   evas_object_show(r->scroller);
    evas_object_show(r->table);
+   elm_box_pack_end(card, r->table);
    return r;
 }
 
-/* Called once the list has been laid out, so the natural height of the section is known. */
+/* Called once the card has been laid out, so the natural height of the section is known. */
 static void
 _endorse_reveal_start(Endorse_Reveal *r)
 {
+   evas_smart_objects_calculate(evas_object_evas_get(r->card));
    _endorse_reveal_set(r, r->dir > 0 ? 0.0 : 1.0);
    r->animator = ecore_animator_timeline_add(0.28, _endorse_reveal_tick, r);
+}
+
+/* Open or close the subtasks of one task, in place. */
+static void
+_endorse_task_section_toggle(Endorse_Task_Ref *ref, Evas_Object *button)
+{
+   Endorse_Task *task = ref->task;
+   Evas_Object *row, *card, *body, *kid, *icon;
+   Endorse_Reveal *r = NULL;
+   Eina_List *kids, *iterator;
+   const char *tip;
+   int index = 0, skip;
+
+   row = elm_object_parent_widget_get(button);
+   card = row ? elm_object_parent_widget_get(row) : NULL;
+   if (!card)
+      {
+         task->expanded = !task->expanded;
+         _endorse_tasks_rebuild_later(ref->app);
+         return;
+      }
+   kids = elm_box_children_get(card);
+   EINA_LIST_FOREACH(kids, iterator, kid)
+      if (evas_object_data_get(kid, "endorse.reveal")) r = evas_object_data_get(kid, "endorse.reveal");
+   if (r && r->animator)
+      {
+         eina_list_free(kids); /* still moving: ignore the click */
+         return;
+      }
+
+   task->expanded = !task->expanded;
+   icon = elm_object_part_content_get(button, "icon");
+   if (icon) elm_icon_standard_set(icon, task->expanded ? "go-down" : "go-next");
+   else elm_object_text_set(button, task->expanded ? "▾" : "▸");
+   tip = task->expanded ? _("Hide subtasks") : _("Show subtasks");
+   elm_object_tooltip_text_set(button, tip);
+   elm_object_access_info_set(button, tip);
+
+   if (task->expanded)
+      {
+         if (!r)
+            {
+               body = elm_box_add(card);
+               elm_box_padding_set(body, 0, ELM_SCALE_SIZE(2));
+               r = _endorse_reveal_add(ref->app, card, body, task, 1);
+               if (r) r->entry = _endorse_task_section_fill(ref->app, body, task);
+            }
+      }
+   else if (!r)
+      {
+         /* Move the section (everything after the task row and its summary) into a reveal. */
+         skip = 1 + (task->subtasks ? 1 : 0);
+         body = elm_box_add(card);
+         elm_box_padding_set(body, 0, ELM_SCALE_SIZE(2));
+         EINA_LIST_FOREACH(kids, iterator, kid)
+            {
+               if (index++ < skip) continue;
+               elm_box_unpack(card, kid);
+               elm_box_pack_end(body, kid);
+            }
+         r = _endorse_reveal_add(ref->app, card, body, task, -1);
+      }
+   else
+      {
+         r->dir = -1;
+         elm_scroller_content_min_limit(r->scroller, EINA_FALSE, EINA_FALSE);
+      }
+   eina_list_free(kids);
+   if (r)
+      {
+         r->dir = task->expanded ? 1 : -1;
+         _endorse_reveal_start(r);
+      }
+   else _endorse_tasks_rebuild_later(ref->app);
 }
 
 static void
@@ -847,13 +949,9 @@ _endorse_tasks_rebuild(Endorse *app)
    int pass;
    Eina_Bool completed_header = EINA_FALSE, cards;
    Evas_Object *shell;
-   Endorse_Task *anim_task;
-   Endorse_Reveal *reveal = NULL;
 
    if (!app->tasks_view) return;
    cards = app->config->theme == ENDORSE_THEME_CLARITY;
-   anim_task = evas_object_data_get(app->tasks_view, "endorse.tasks.anim");
-   evas_object_data_del(app->tasks_view, "endorse.tasks.anim");
    list = evas_object_data_get(app->tasks_view, "endorse.tasks.list");
    focus_task = evas_object_data_get(app->tasks_view, "endorse.tasks.focus");
    evas_object_data_del(app->tasks_view, "endorse.tasks.focus");
@@ -898,29 +996,10 @@ _endorse_tasks_rebuild(Endorse *app)
                elm_box_pack_end(card, label);
                evas_object_show(label);
             }
-         if (task->expanded || task == anim_task)
+         if (task->expanded)
             {
-               /* The animated task keeps its section in its own box, wrapped by a reveal. */
-               Evas_Object *body = card;
-
-               if (task == anim_task)
-                  {
-                     body = elm_box_add(card);
-                     elm_box_padding_set(body, 0, ELM_SCALE_SIZE(2));
-                  }
-               EINA_LIST_FOREACH(task->subtasks, sub_iterator, sub)
-                  elm_box_pack_end(body, _endorse_task_row(app, body, sub, task));
-
-               entry = _endorse_task_add_entry(app, body, task, _("Add new subtask"));
-               evas_object_size_hint_padding_set(entry, ELM_SCALE_SIZE(40), 0, 0, 0);
-               elm_box_pack_end(body, entry);
-               if (task == anim_task)
-                  {
-                     evas_object_show(body);
-                     reveal = _endorse_reveal_add(app, card, body, task, task->expanded ? 1 : -1);
-                     if (reveal) elm_box_pack_end(card, reveal->table);
-                  }
-               else if (task == focus_task) focus_entry = entry;
+               entry = _endorse_task_section_fill(app, card, task);
+               if (task == focus_task) focus_entry = entry;
             }
 
          evas_object_show(card);
@@ -941,11 +1020,7 @@ _endorse_tasks_rebuild(Endorse *app)
          elm_box_pack_end(list, separator);
          evas_object_show(separator);
       }
-   if (reveal)
-      {
-         evas_smart_objects_calculate(evas_object_evas_get(list));
-         _endorse_reveal_start(reveal);
-      }
+   /* TASKS-CARDS2: sections open and close in place (see _endorse_task_section_toggle). */
    if (scroller)
       {
          evas_smart_objects_calculate(evas_object_evas_get(list));
