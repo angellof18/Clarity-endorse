@@ -299,3 +299,11 @@ msgstr "Completado: %d / %d"
 msgid "Delete task"
 msgstr "Eliminar tarea"
 
+msgid "Completed"
+msgstr "Completadas"
+
+msgid "Show subtasks"
+msgstr "Mostrar subtareas"
+
+msgid "Hide subtasks"
+msgstr "Ocultar subtareas"

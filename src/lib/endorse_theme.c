@@ -150,7 +150,7 @@ static const char *const _endorse_clarity_probe_names[CLARITY_COUNT] = {
 
 /* Classes the Clarity theme overrides (the probe must not read its own values). */
 static const char *const _endorse_clarity_overrides[] = {
-   "endorse.card", "endorse.card.line", "/bg/normal/list", "/bg-alt/normal/list",
+   "endorse.card", "endorse.card.line", "endorse.task", "endorse.task.line", "/bg/normal/list", "/bg-alt/normal/list",
    "/bg/normal/list/item", "/bg-alt/normal/list/item", "/bg/normal/list/group",
    "/bg/normal/entry", "/fg/normal/list/group", "endorse.check", "endorse.check.tick"
 };
@@ -250,6 +250,11 @@ _endorse_clarity_apply(Evas_Object *window)
                         rgb[CLARITY_ENTRY][2], 255);
    _endorse_color_class("endorse.card.line", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
                         rgb[CLARITY_FG][2], 46);
+   /* TASKS-CARDS: subtle cards for each task (a veil of the foreground colour over the card). */
+   _endorse_color_class("endorse.task", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
+                        rgb[CLARITY_FG][2], 16);
+   _endorse_color_class("endorse.task.line", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
+                        rgb[CLARITY_FG][2], 28);
    /* The widgets inside the cards must not paint their own square backgrounds. */
    _endorse_color_class("/bg/normal/list", 0, 0, 0, 0);
    _endorse_color_class("/bg-alt/normal/list", 0, 0, 0, 0);
@@ -318,6 +323,25 @@ endorse_theme_card_add(Evas_Object *parent)
       }
    evas_object_size_hint_weight_set(card, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
    evas_object_size_hint_align_set(card, EVAS_HINT_FILL, EVAS_HINT_FILL);
+   evas_object_show(card);
+   return card;
+}
+
+/* TASKS-CARDS: the subtle card around each task of a task list (Clarity theme only). */
+Evas_Object *
+endorse_theme_task_card_add(Evas_Object *parent)
+{
+   Evas_Object *card;
+
+   card = elm_layout_add(parent);
+   if (!card) return NULL;
+   if (!elm_layout_file_set(card, _endorse_theme_file_get(), "endorse/task"))
+      {
+         evas_object_del(card);
+         return NULL;
+      }
+   evas_object_size_hint_weight_set(card, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(card, EVAS_HINT_FILL, 0);
    evas_object_show(card);
    return card;
 }
@@ -409,11 +433,13 @@ endorse_theme_entry_set(Endorse *app, Evas_Object *entry, Eina_Bool bold)
    if (elm_entry_text_style_user_peek(entry)) elm_entry_text_style_user_pop(entry);
    if (endorse_theme_native(app->config->theme))
       {
+         /* TASKS-CARDS: the title stands out (bigger and bold). */
+         if (bold) elm_entry_text_style_user_push(entry, "DEFAULT='font_weight=bold font_size=15'");
          _endorse_theme_entry_colors_refresh(entry);
          return;
       }
    elm_entry_text_style_user_push(entry,
-      eina_slstr_printf("DEFAULT='%scolor=#%06x'", bold ? "font_weight=bold " : "",
+      eina_slstr_printf("DEFAULT='%scolor=#%06x'", bold ? "font_weight=bold font_size=15 " : "",
                         info->colors[ENDORSE_INK]));
 }
 

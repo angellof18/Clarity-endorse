@@ -238,6 +238,29 @@ collections {
       }
    }
 
+   /* TASKS-CARDS: subtle card around each task (a veil of :fg, drawn over the editor card). */
+   group { name: "endorse/task";
+      parts {
+         part { name: "endorse.task.panel"; type: IMAGE; mouse_events: 0; scale: 1;
+            description { state: "default" 0.0;
+               image.normal: "endorse_panel.svg"; image.border: 14 14 14 14;
+               color: 255 255 255 255; color_class: "endorse.task";
+            }
+         }
+         part { name: "endorse.task.line"; type: IMAGE; mouse_events: 0; scale: 1;
+            description { state: "default" 0.0;
+               image.normal: "endorse_panel_line.svg"; image.border: 14 14 14 14;
+               color: 255 255 255 255; color_class: "endorse.task.line";
+            }
+         }
+         part { name: "endorse.task.content"; type: SWALLOW; scale: 1;
+            description { state: "default" 0.0; offset_scale: 1;
+               rel1.offset: 10 7; rel2.offset: -11 -8;
+            }
+         }
+      }
+   }
+
    ENDORSE_WINDOW("endorse/post-it", "endorse_post_it_body.svg",
                   1,
                   "endorse_post_it_motion.svg", .50, 4, .50, -4, .22, .31, DECELERATE)

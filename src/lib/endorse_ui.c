@@ -596,6 +596,49 @@ _endorse_task_delete_button(Endorse *app, Evas_Object *parent, Endorse_Task *tas
    return button;
 }
 
+/* TASKS-ACCORDION: subtasks and the "add subtask" field live in a collapsible section. */
+static void
+_endorse_task_expand_clicked(void *data, Evas_Object *button EINA_UNUSED, void *event EINA_UNUSED)
+{
+   Endorse_Task_Ref *ref = data;
+
+   if (!ref->task) return;
+   ref->task->expanded = !ref->task->expanded;
+   /* TASKS-CARDS: the next rebuild animates this task's section (slide + fade). */
+   evas_object_data_set(ref->app->tasks_view, "endorse.tasks.anim", ref->task);
+   _endorse_tasks_rebuild_later(ref->app);
+}
+
+static Evas_Object *
+_endorse_task_expand_button(Endorse *app, Evas_Object *parent, Endorse_Task *task)
+{
+   Evas_Object *button, *icon;
+   const char *tip = task->expanded ? _("Hide subtasks") : _("Show subtasks");
+
+   button = elm_button_add(parent);
+   icon = elm_icon_add(button);
+   if (elm_icon_standard_set(icon, task->expanded ? "go-down" : "go-next"))
+      {
+         elm_object_style_set(button, "endorse/icon");
+         evas_object_size_hint_min_set(icon, ELM_SCALE_SIZE(15), ELM_SCALE_SIZE(15));
+         evas_object_size_hint_min_set(button, ELM_SCALE_SIZE(29), ELM_SCALE_SIZE(27));
+         elm_object_part_content_set(button, "icon", icon);
+      }
+   else
+      {
+         evas_object_del(icon);
+         elm_object_text_set(button, task->expanded ? "▾" : "▸");
+      }
+   elm_object_tooltip_text_set(button, tip);
+   elm_object_access_info_set(button, tip);
+   evas_object_size_hint_weight_set(button, 0, 0);
+   evas_object_size_hint_align_set(button, 0.5, 0.5);
+   evas_object_smart_callback_add(button, "clicked", _endorse_task_expand_clicked,
+                                  _endorse_task_ref(button, app, task, NULL));
+   evas_object_show(button);
+   return button;
+}
+
 static Evas_Object *
 _endorse_task_row(Endorse *app, Evas_Object *parent, Endorse_Task *task, Endorse_Task *parent_task)
 {
@@ -634,9 +677,149 @@ _endorse_task_row(Endorse *app, Evas_Object *parent, Endorse_Task *task, Endorse
                                   _endorse_task_ref(entry, app, task, parent_task));
    elm_box_pack_end(row, entry);
 
+   if (!parent_task) elm_box_pack_end(row, _endorse_task_expand_button(app, row, task));
    elm_box_pack_end(row, _endorse_task_delete_button(app, row, task, parent_task));
    evas_object_show(row);
    return row;
+}
+
+/* TASKS-ACCORDION: "Completed" section title: a label between two lines. */
+static Evas_Object *
+_endorse_tasks_section_header(Evas_Object *parent, const char *title)
+{
+   Evas_Object *box, *line, *label;
+   int i;
+
+   box = elm_box_add(parent);
+   elm_box_horizontal_set(box, EINA_TRUE);
+   elm_box_padding_set(box, ELM_SCALE_SIZE(8), 0);
+   evas_object_size_hint_weight_set(box, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(box, EVAS_HINT_FILL, 0.5);
+
+   label = elm_label_add(box);
+   elm_object_text_set(label, eina_slstr_printf("<font_size=9>%s</font_size>", title));
+   evas_object_size_hint_align_set(label, 0.5, 0.5);
+   evas_object_size_hint_weight_set(label, 0, 0);
+   for (i = 0; i < 2; i++)
+      {
+         line = elm_separator_add(box);
+         elm_separator_horizontal_set(line, EINA_TRUE);
+         evas_object_size_hint_weight_set(line, EVAS_HINT_EXPAND, 0);
+         evas_object_size_hint_align_set(line, EVAS_HINT_FILL, 0.5);
+         evas_object_show(line);
+         if (i == 1) elm_box_pack_end(box, label);
+         elm_box_pack_end(box, line);
+      }
+   evas_object_show(label);
+   evas_object_show(box);
+   return box;
+}
+
+/* TASKS-CARDS: accordion animation (slide + fade) of the subtasks section. The section sits in a
+ * scroller (a clip) next to a spacer whose height is animated, so the cards below move smoothly. */
+typedef struct
+{
+   Endorse *app;
+   Endorse_Task *task;
+   Evas_Object *table, *spacer, *inner;
+   Ecore_Animator *animator;
+   int dir; /* 1 opening, -1 closing */
+} Endorse_Reveal;
+
+static void
+_endorse_reveal_del(void *data, Evas *evas EINA_UNUSED, Evas_Object *obj EINA_UNUSED, void *event EINA_UNUSED)
+{
+   Endorse_Reveal *r = data;
+
+   if (r->animator) ecore_animator_del(r->animator);
+   if (r->spacer) evas_object_del(r->spacer);
+   free(r);
+}
+
+static void
+_endorse_reveal_set(Endorse_Reveal *r, double fraction)
+{
+   Evas_Coord h = 0;
+
+   evas_object_size_hint_min_get(r->inner, NULL, &h);
+   h = (Evas_Coord)(h * fraction);
+   evas_object_size_hint_min_set(r->spacer, 0, h);
+   evas_object_size_hint_max_set(r->spacer, -1, h);
+   _endorse_fade_set(r->inner, (int)(255 * fraction));
+}
+
+static Eina_Bool
+_endorse_reveal_tick(void *data, double pos)
+{
+   Endorse_Reveal *r = data;
+   double eased = ecore_animator_pos_map(pos, ECORE_POS_MAP_SINUSOIDAL, 0, 0);
+
+   if (pos >= 1.0)
+      {
+         r->animator = NULL;
+         if (r->app->selected && eina_list_data_find(r->app->selected->tasks, r->task))
+            {
+               if (r->dir > 0) evas_object_data_set(r->app->tasks_view, "endorse.tasks.focus", r->task);
+               /* Same content, no animation: the section takes its natural, live-resizing layout. */
+               _endorse_tasks_rebuild_later(r->app);
+            }
+         return ECORE_CALLBACK_CANCEL;
+      }
+   _endorse_reveal_set(r, r->dir > 0 ? eased : 1.0 - eased);
+   return ECORE_CALLBACK_RENEW;
+}
+
+static Endorse_Reveal *
+_endorse_reveal_add(Endorse *app, Evas_Object *parent, Evas_Object *inner, Endorse_Task *task, int dir)
+{
+   Endorse_Reveal *r;
+   Evas_Object *scroller;
+
+   r = calloc(1, sizeof(*r));
+   if (!r) return NULL;
+   r->app = app;
+   r->task = task;
+   r->inner = inner;
+   r->dir = dir;
+
+   r->table = elm_table_add(parent);
+   evas_object_size_hint_weight_set(r->table, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(r->table, EVAS_HINT_FILL, 0);
+   evas_object_event_callback_add(r->table, EVAS_CALLBACK_DEL, _endorse_reveal_del, r);
+
+   r->spacer = evas_object_rectangle_add(evas_object_evas_get(parent));
+   evas_object_color_set(r->spacer, 0, 0, 0, 0);
+   evas_object_pass_events_set(r->spacer, EINA_TRUE);
+   evas_object_size_hint_weight_set(r->spacer, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(r->spacer, EVAS_HINT_FILL, EVAS_HINT_FILL);
+   evas_object_size_hint_min_set(r->spacer, 0, 0);
+   elm_table_pack(r->table, r->spacer, 0, 0, 1, 1);
+   evas_object_show(r->spacer);
+
+   scroller = elm_scroller_add(r->table);
+   elm_scroller_policy_set(scroller, ELM_SCROLLER_POLICY_OFF, ELM_SCROLLER_POLICY_OFF);
+   elm_scroller_bounce_set(scroller, EINA_FALSE, EINA_FALSE);
+   elm_scroller_wheel_disabled_set(scroller, EINA_TRUE);
+   elm_scroller_movement_block_set(scroller, ELM_SCROLLER_MOVEMENT_BLOCK_HORIZONTAL |
+                                             ELM_SCROLLER_MOVEMENT_BLOCK_VERTICAL);
+   evas_object_size_hint_weight_set(scroller, EVAS_HINT_EXPAND, EVAS_HINT_EXPAND);
+   evas_object_size_hint_align_set(scroller, EVAS_HINT_FILL, EVAS_HINT_FILL);
+   evas_object_size_hint_weight_set(inner, EVAS_HINT_EXPAND, 0);
+   evas_object_size_hint_align_set(inner, EVAS_HINT_FILL, 0);
+   elm_object_content_set(scroller, inner);
+   evas_object_show(inner);
+   elm_table_pack(r->table, scroller, 0, 0, 1, 1);
+   evas_object_show(scroller);
+   evas_object_show(r->table);
+   return r;
+}
+
+/* Called once the list has been laid out, so the natural height of the section is known. */
+static void
+_endorse_reveal_start(Endorse_Reveal *r)
+{
+   _endorse_reveal_set(r, r->dir > 0 ? 0.0 : 1.0);
+   r->animator = ecore_animator_timeline_add(0.28, _endorse_reveal_tick, r);
 }
 
 static void
@@ -662,8 +845,15 @@ _endorse_tasks_rebuild(Endorse *app)
    Evas_Object *scroller;
    Evas_Coord rx = 0, ry = 0, rw = 0, rh = 0;
    int pass;
+   Eina_Bool completed_header = EINA_FALSE, cards;
+   Evas_Object *shell;
+   Endorse_Task *anim_task;
+   Endorse_Reveal *reveal = NULL;
 
    if (!app->tasks_view) return;
+   cards = app->config->theme == ENDORSE_THEME_CLARITY;
+   anim_task = evas_object_data_get(app->tasks_view, "endorse.tasks.anim");
+   evas_object_data_del(app->tasks_view, "endorse.tasks.anim");
    list = evas_object_data_get(app->tasks_view, "endorse.tasks.list");
    focus_task = evas_object_data_get(app->tasks_view, "endorse.tasks.focus");
    evas_object_data_del(app->tasks_view, "endorse.tasks.focus");
@@ -685,6 +875,11 @@ _endorse_tasks_rebuild(Endorse *app)
    EINA_LIST_FOREACH(note->tasks, iterator, task)
       {
          if ((task->done ? 1 : 0) != pass) continue;
+         if (pass == 1 && !completed_header)
+            {
+               completed_header = EINA_TRUE;
+               elm_box_pack_end(list, _endorse_tasks_section_header(list, _("Completed")));
+            }
          card = elm_box_add(list);
          elm_box_padding_set(card, 0, ELM_SCALE_SIZE(2));
          evas_object_size_hint_weight_set(card, EVAS_HINT_EXPAND, 0);
@@ -703,15 +898,40 @@ _endorse_tasks_rebuild(Endorse *app)
                elm_box_pack_end(card, label);
                evas_object_show(label);
             }
-         EINA_LIST_FOREACH(task->subtasks, sub_iterator, sub)
-            elm_box_pack_end(card, _endorse_task_row(app, card, sub, task));
+         if (task->expanded || task == anim_task)
+            {
+               /* The animated task keeps its section in its own box, wrapped by a reveal. */
+               Evas_Object *body = card;
 
-         entry = _endorse_task_add_entry(app, card, task, _("Add new subtask"));
-         evas_object_size_hint_padding_set(entry, ELM_SCALE_SIZE(40), 0, 0, 0);
-         elm_box_pack_end(card, entry);
-         if (task == focus_task) focus_entry = entry;
+               if (task == anim_task)
+                  {
+                     body = elm_box_add(card);
+                     elm_box_padding_set(body, 0, ELM_SCALE_SIZE(2));
+                  }
+               EINA_LIST_FOREACH(task->subtasks, sub_iterator, sub)
+                  elm_box_pack_end(body, _endorse_task_row(app, body, sub, task));
+
+               entry = _endorse_task_add_entry(app, body, task, _("Add new subtask"));
+               evas_object_size_hint_padding_set(entry, ELM_SCALE_SIZE(40), 0, 0, 0);
+               elm_box_pack_end(body, entry);
+               if (task == anim_task)
+                  {
+                     evas_object_show(body);
+                     reveal = _endorse_reveal_add(app, card, body, task, task->expanded ? 1 : -1);
+                     if (reveal) elm_box_pack_end(card, reveal->table);
+                  }
+               else if (task == focus_task) focus_entry = entry;
+            }
 
          evas_object_show(card);
+         shell = cards ? endorse_theme_task_card_add(list) : NULL;
+         if (shell)
+            {
+               /* Clarity: a subtle card per task instead of separator lines. */
+               elm_object_part_content_set(shell, "endorse.task.content", card);
+               elm_box_pack_end(list, shell);
+               continue;
+            }
          elm_box_pack_end(list, card);
 
          separator = elm_separator_add(list);
@@ -720,6 +940,11 @@ _endorse_tasks_rebuild(Endorse *app)
          evas_object_size_hint_align_set(separator, EVAS_HINT_FILL, 0.5);
          elm_box_pack_end(list, separator);
          evas_object_show(separator);
+      }
+   if (reveal)
+      {
+         evas_smart_objects_calculate(evas_object_evas_get(list));
+         _endorse_reveal_start(reveal);
       }
    if (scroller)
       {

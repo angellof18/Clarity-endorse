@@ -16,6 +16,7 @@ typedef struct _Endorse_Task
    char *text;
    Eina_Bool done;
    Eina_List *subtasks; /* Endorse_Task, one level only */
+   Eina_Bool expanded;  /* TASKS-ACCORDION: subtasks section open (not saved) */
 } Endorse_Task;
 
 typedef struct
@@ -102,6 +103,7 @@ Eina_Bool endorse_theme_layout_set(Evas_Object *layout, Endorse_Theme theme);
 Eina_Bool endorse_theme_native(int theme);
 Evas_Object *endorse_theme_card_add(Evas_Object *parent);
 void endorse_theme_cards_sync(Endorse *app);
+Evas_Object *endorse_theme_task_card_add(Evas_Object *parent);
 void endorse_theme_entry_set(Endorse *app, Evas_Object *entry, Eina_Bool bold);
 void endorse_theme_editor_set(Endorse *app);
 void endorse_theme_label_set(Endorse *app, Evas_Object *label, const char *text, int size);
