@@ -847,7 +847,7 @@ _endorse_reveal_start(Endorse_Reveal *r)
 {
    evas_smart_objects_calculate(evas_object_evas_get(r->card));
    _endorse_reveal_set(r, r->dir > 0 ? 0.0 : 1.0);
-   r->animator = ecore_animator_timeline_add(0.28, _endorse_reveal_tick, r);
+   r->animator = ecore_animator_timeline_add(0.18, _endorse_reveal_tick, r);
 }
 
 /* Open or close the subtasks of one task, in place. */
