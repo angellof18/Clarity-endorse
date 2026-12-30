@@ -246,15 +246,17 @@ _endorse_clarity_apply(Evas_Object *window)
    colors[ENDORSE_ACCENT_INK] = luminance > 150 ? 0x101010 : 0xffffff;
 
    /* Rounded cards behind the note list and the editor. */
+   /* ENDORSE-FLAT: the two main cards are no longer drawn (their colours moved to the task cards). */
    _endorse_color_class("endorse.card", rgb[CLARITY_ENTRY][0], rgb[CLARITY_ENTRY][1],
-                        rgb[CLARITY_ENTRY][2], 255);
+                        rgb[CLARITY_ENTRY][2], 0);
    _endorse_color_class("endorse.card.line", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
-                        rgb[CLARITY_FG][2], 46);
+                        rgb[CLARITY_FG][2], 0);
    /* TASKS-CARDS: subtle cards for each task (a veil of the foreground colour over the card). */
-   _endorse_color_class("endorse.task", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
-                        rgb[CLARITY_FG][2], 16);
+   /* ENDORSE-FLAT: task cards use the colour and line the main cards had. */
+   _endorse_color_class("endorse.task", rgb[CLARITY_ENTRY][0], rgb[CLARITY_ENTRY][1],
+                        rgb[CLARITY_ENTRY][2], 255);
    _endorse_color_class("endorse.task.line", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
-                        rgb[CLARITY_FG][2], 28);
+                        rgb[CLARITY_FG][2], 46);
    /* The widgets inside the cards must not paint their own square backgrounds. */
    _endorse_color_class("/bg/normal/list", 0, 0, 0, 0);
    _endorse_color_class("/bg-alt/normal/list", 0, 0, 0, 0);
@@ -262,7 +264,7 @@ _endorse_clarity_apply(Evas_Object *window)
    _endorse_color_class("/bg-alt/normal/list/item", 0, 0, 0, 0);
    _endorse_color_class("/bg/normal/entry", 0, 0, 0, 0);
    _endorse_rgb_mix(group, rgb[CLARITY_ENTRY], rgb[CLARITY_FG], 8);
-   _endorse_color_class("/bg/normal/list/group", group[0], group[1], group[2], 255);
+   _endorse_color_class("/bg/normal/list/group", group[0], group[1], group[2], 0); /* ENDORSE-FLAT: no background */
    /* Group headers and the task checks use the :selected colour. */
    _endorse_color_class("/fg/normal/list/group", rgb[CLARITY_SELECTED][0], rgb[CLARITY_SELECTED][1],
                         rgb[CLARITY_SELECTED][2], 255);
