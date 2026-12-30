@@ -141,18 +141,21 @@ typedef enum
    CLARITY_FRAME,
    CLARITY_ENTRY,
    CLARITY_BUTTON,
+   CLARITY_SEPARATOR,
    CLARITY_COUNT
 } Endorse_Clarity_Colour;
 
 static const char *const _endorse_clarity_probe_names[CLARITY_COUNT] = {
-   ":bg", ":fg", ":selected", "/bg/normal/frame", "/bg/normal/entry", "/bg/normal/button"
+   ":bg", ":fg", ":selected", "/bg/normal/frame", "/bg/normal/entry", "/bg/normal/button",
+   "/fg/normal/frame/separator"
 };
 
 /* Classes the Clarity theme overrides (the probe must not read its own values). */
 static const char *const _endorse_clarity_overrides[] = {
    "endorse.card", "endorse.card.line", "endorse.task", "endorse.task.line", "/bg/normal/list", "/bg-alt/normal/list",
    "/bg/normal/list/item", "/bg-alt/normal/list/item", "/bg/normal/list/group",
-   "/bg/normal/entry", "/fg/normal/list/group", "endorse.check", "endorse.check.tick"
+   "/bg/normal/entry", "/fg/normal/list/group", "endorse.check", "endorse.check.tick",
+   "/fg/normal/button"
 };
 
 static void
@@ -214,6 +217,20 @@ _endorse_clarity_probe(Evas_Object *window, int rgb[CLARITY_COUNT][3])
             rgb[i][1] = c[1];
             rgb[i][2] = c[2];
          }
+   /* EDCARDS: los overlays de palette_editor ganan al valor leido del tema */
+   {
+      const Eina_List *ol;
+      const Elm_Color_Overlay *ov;
+
+      EINA_LIST_FOREACH(elm_config_color_overlay_list_get(), ol, ov)
+        for (i = 0; i < CLARITY_COUNT; i++)
+          if (eina_streq(ov->color_class, _endorse_clarity_probe_names[i]))
+            {
+               rgb[i][0] = ov->color.r;
+               rgb[i][1] = ov->color.g;
+               rgb[i][2] = ov->color.b;
+            }
+   }
    evas_object_del(layout);
    elm_theme_free(probe);
 }
@@ -224,7 +241,7 @@ _endorse_clarity_apply(Evas_Object *window)
    /* Fallback (dark) in case the system theme cannot be read. */
    int rgb[CLARITY_COUNT][3] = {
       { 0x13, 0x1a, 0x2a }, { 0xe0, 0xe9, 0xf8 }, { 0x7b, 0xb1, 0xff },
-      { 0x1c, 0x26, 0x3a }, { 0x1c, 0x26, 0x3a }, { 0x2b, 0x3e, 0x5c }
+      { 0x1c, 0x26, 0x3a }, { 0x1c, 0x26, 0x3a }, { 0x2b, 0x3e, 0x5c }, { 0x3a, 0x4a, 0x66 }
    };
    int mixed[3], group[3], luminance;
    unsigned int *colors = _endorse_themes[ENDORSE_THEME_CLARITY].colors;
@@ -253,10 +270,13 @@ _endorse_clarity_apply(Evas_Object *window)
                         rgb[CLARITY_FG][2], 0);
    /* TASKS-CARDS: subtle cards for each task (a veil of the foreground colour over the card). */
    /* ENDORSE-FLAT: task cards use the colour and line the main cards had. */
-   _endorse_color_class("endorse.task", rgb[CLARITY_ENTRY][0], rgb[CLARITY_ENTRY][1],
-                        rgb[CLARITY_ENTRY][2], 255);
-   _endorse_color_class("endorse.task.line", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
-                        rgb[CLARITY_FG][2], 46);
+   /* EDCARDS: relleno /bg/normal/frame, contorno /fg/normal/frame/separator, iconos con :fg */
+   _endorse_color_class("endorse.task", rgb[CLARITY_FRAME][0], rgb[CLARITY_FRAME][1],
+                        rgb[CLARITY_FRAME][2], 255);
+   _endorse_color_class("endorse.task.line", rgb[CLARITY_SEPARATOR][0], rgb[CLARITY_SEPARATOR][1],
+                        rgb[CLARITY_SEPARATOR][2], 255);
+   _endorse_color_class("/fg/normal/button", rgb[CLARITY_FG][0], rgb[CLARITY_FG][1],
+                        rgb[CLARITY_FG][2], 255);
    /* The widgets inside the cards must not paint their own square backgrounds. */
    _endorse_color_class("/bg/normal/list", 0, 0, 0, 0);
    _endorse_color_class("/bg-alt/normal/list", 0, 0, 0, 0);
